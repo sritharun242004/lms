@@ -3,7 +3,7 @@ import * as React from "react";
 import { toast } from "sonner";
 import { debounce, type CallResult, type SaveOptions, type ScoreReply } from "@/lib/prompt-bot/client";
 import type { AnswerView } from "@/lib/prompt-bot/sessions";
-import { followUpAnswersKey, withSavedAnswer, type FollowUp } from "@/lib/prompt-bot/follow-ups";
+import { followUpAnswersKey, sameQuestion, withSavedAnswer, type FollowUp } from "@/lib/prompt-bot/follow-ups";
 
 export const SAVE_DELAY_MS = 600;
 
@@ -33,8 +33,11 @@ function differs(a: AnswerView, seen: Checked | undefined): boolean {
 function keepTyped(server: FollowUp[], local: FollowUp[] | undefined): FollowUp[] {
   let next = server;
   for (const mine of (local ?? []).filter((f) => f.answer.trim())) {
+    // Placed by the same rule the server uses, but with the text exactly as typed (trailing spaces
+    // included), so a reply landing mid-word never changes what is in the box.
     const placed = withSavedAnswer(next, mine);
-    if (placed) next = placed;
+    if (!placed) continue;
+    next = placed.map((f) => (f.id === mine.id || (f.answer === mine.answer.trim() && sameQuestion(f.question, mine.question)) ? { ...f, answer: mine.answer } : f));
   }
   return next;
 }

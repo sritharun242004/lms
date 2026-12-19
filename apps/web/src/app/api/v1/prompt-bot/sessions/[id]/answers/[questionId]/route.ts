@@ -21,14 +21,16 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
   }
 
   const fields = answerFields(parsed.data);
-  // Touching the session keeps "Continue" on the start page pointing at the prompt being worked on.
+  // Touching the session keeps "Continue" on the start page pointing at the prompt being worked on. It goes
+  // first: every write to a prompt's answers locks the session row before any answer row (see
+  // follow-up-store.ts), so this save and a check applying at the same moment can't deadlock.
   await prisma.$transaction([
+    prisma.promptBotSession.update({ where: { id }, data: { updatedAt: new Date() } }),
     prisma.promptBotAnswer.upsert({
       where: { sessionId_questionId: { sessionId: id, questionId } },
       create: { sessionId: id, questionId, ...fields },
       update: fields,
     }),
-    prisma.promptBotSession.update({ where: { id }, data: { updatedAt: new Date() } }),
   ]);
   return successResponse({ saved: true });
 }

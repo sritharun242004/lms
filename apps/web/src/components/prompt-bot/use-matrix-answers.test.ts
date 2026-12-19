@@ -18,6 +18,33 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("useMatrixAnswers", () => {
+  it("keeps a quick answer exactly as typed, trailing space included, when a check reply lands", async () => {
+    const followUps = [{ id: "f1", question: "Which calendar?", options: [], answer: "" }];
+    const initial = [{ questionId: "q1", answer: "x", score: 1, reason: "Vague", notRelevant: false, followUps }];
+    let reply: (v: unknown) => void = () => {};
+    const score = vi.fn(() => new Promise((r) => (reply = r)));
+    const { result } = renderHook(() =>
+      useMatrixAnswers({
+        initialAnswers: initial,
+        initialRevision: 0,
+        saveAnswer: vi.fn(() => ok({ saved: true })),
+        saveFollowUp: vi.fn(() => ok({ saved: true })),
+        score: score as never,
+      }),
+    );
+    let checking!: Promise<void>;
+    act(() => {
+      checking = result.current.check();
+    });
+    await tick(0);
+    act(() => result.current.updateFollowUp("q1", "f1", "I use "));
+    await act(async () => {
+      reply({ ok: true, data: { applied: true, revision: 1, answers: [{ ...initial[0], score: 2, followUps }] } });
+      await checking;
+    });
+    expect(result.current.answerFor("q1").followUps?.[0].answer).toBe("I use ");
+  });
+
   it("saves a follow-up answer and marks its topic for checking, keeping it when the check replies", async () => {
     const saveFollowUp = vi.fn(() => ok({ saved: true }));
     const followUps = [{ id: "f1", question: "Which calendar?", options: ["Google"], answer: "" }];
