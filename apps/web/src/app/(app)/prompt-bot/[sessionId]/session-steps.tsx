@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { JobWorkspace } from "../skills/[jobId]/job-workspace";
 import { generateQuestions, getJob } from "@/lib/skills/jobs/client";
-import { refreshSkillJobBrief, startSkillJob } from "@/lib/prompt-bot/client";
+import { refreshSkillJobBrief, skillJobStatus, startSkillJob } from "@/lib/prompt-bot/client";
 import type { JobView } from "@/lib/skills/jobs/types";
 import type { SessionView } from "@/lib/prompt-bot/sessions";
 import { cn } from "@/lib/utils";
@@ -47,6 +47,11 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
   const [refreshing, setRefreshing] = React.useState(false);
   /** Bumped after the brief is rewritten, so the skill steps reload with the new brief and questions. */
   const [jobKey, setJobKey] = React.useState(0);
+  /** The prompt step's "send pending saves", so nothing typed there is missed by the checks below. */
+  const flushRef = React.useRef<(() => Promise<void>) | null>(null);
+  const registerFlush = React.useCallback((flush: () => Promise<void>) => {
+    flushRef.current = flush;
+  }, []);
   const hasSkill = job !== null;
 
   React.useEffect(() => {
@@ -56,7 +61,15 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
     return () => window.removeEventListener("hashchange", read);
   }, [hasSkill]);
 
+  /** Saves what was typed on the prompt step, then asks the server whether the skill's brief is out of date. */
+  async function checkBrief() {
+    await flushRef.current?.();
+    const status = await skillJobStatus(initial.id);
+    if (status.ok) setChanged(status.data.stale);
+  }
+
   function go(next: SessionStep) {
+    if (next !== "prompt" && step === "prompt" && hasSkill) void checkBrief();
     setStep(next);
     window.history.replaceState(null, "", `#${next}`);
     window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -66,6 +79,7 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
     if (job) return go("skill");
     setBuilding(true);
     try {
+      await flushRef.current?.();
       const started = await startSkillJob(initial.id);
       if (!started.ok) return void toast.error(started.message);
       const loaded = await getJob(started.data.jobId);
@@ -80,6 +94,7 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
   async function refreshBrief() {
     setRefreshing(true);
     try {
+      await flushRef.current?.();
       const refreshed = await refreshSkillJobBrief(initial.id);
       if (!refreshed.ok) return void toast.error(refreshed.message);
       // Answers to questions that still apply are kept when the questions are rewritten.
@@ -138,7 +153,7 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
       <div hidden={step !== "prompt"}>
         <Workspace
           initial={initial}
-          skill={{ hasSkill, building, onBuild: () => void buildSkill(), onPromptEdited: () => hasSkill && setChanged(true) }}
+          skill={{ hasSkill, building, onBuild: () => void buildSkill(), registerFlush }}
         />
       </div>
       {job && changed && step !== "prompt" && (

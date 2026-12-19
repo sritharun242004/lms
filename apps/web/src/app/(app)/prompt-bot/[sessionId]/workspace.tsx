@@ -9,7 +9,6 @@ import { BuildSkillCard } from "./build-skill-card";
 import { MatrixPanel } from "@/components/prompt-bot/matrix-panel";
 import { useActiveQuestion, useMatrixAnswers } from "@/components/prompt-bot/use-matrix-answers";
 import { unansweredQuestionIds } from "@/lib/prompt-bot/scoring";
-import { withFollowUps } from "@/lib/prompt-bot/follow-ups";
 import { getSession, patchSession, readEnhanceStream, saveAnswer, saveFollowUp, scoreSession } from "@/lib/prompt-bot/client";
 import type { SessionView } from "@/lib/prompt-bot/sessions";
 
@@ -18,8 +17,8 @@ type SkillHooks = {
   hasSkill: boolean;
   building: boolean;
   onBuild(): void;
-  /** Called when what the skill brief is written from (the prompt, an answer or a quick answer) changes here. */
-  onPromptEdited?(): void;
+  /** Receives this page's "send pending saves", so the step page can save before it reads the prompt. */
+  registerFlush?(flush: () => Promise<void>): void;
 };
 
 export function Workspace({ initial, skill }: { initial: SessionView; skill?: SkillHooks }) {
@@ -29,7 +28,7 @@ export function Workspace({ initial, skill }: { initial: SessionView; skill?: Sk
     initialAnswers: initial.answers,
     initialRevision: initial.scoreRevision,
     saveAnswer: (questionId, patch, options) => saveAnswer(view.id, questionId, patch, options),
-    saveFollowUp: (questionId, followUpId, answer, options) => saveFollowUp(view.id, questionId, followUpId, answer, options),
+    saveFollowUp: (questionId, followUp, answer, options) => saveFollowUp(view.id, questionId, followUp, answer, options),
     score: (revision) => scoreSession(view.id, revision),
   });
   const { activeId, answerRef, selectQuestion } = useActiveQuestion(initial.matrices[0]?.questions[0]?.id ?? null);
@@ -52,16 +51,12 @@ export function Workspace({ initial, skill }: { initial: SessionView; skill?: Sk
   const questions = view.matrices.flatMap((m) => m.questions);
   const gaps = unansweredQuestionIds(questions.map((q) => matrix.answerFor(q.id)));
 
-  // What the skill brief is written from; scores are left out, so a check alone never counts as a change.
-  const contextKey = [basePrompt, ...questions.map((q) => {
-    const a = matrix.answerFor(q.id);
-    return `${a.notRelevant ? "-" : ""}${withFollowUps(a.answer, a.followUps)}`;
-  })].join("\u0000");
-  const firstKey = React.useRef(contextKey);
-  const onPromptEdited = skill?.onPromptEdited;
+  // The step page sends pending saves before it asks whether the skill's brief is out of date.
+  const registerFlush = skill?.registerFlush;
+  const { flushSaves } = matrix;
   React.useEffect(() => {
-    if (contextKey !== firstKey.current) onPromptEdited?.();
-  }, [contextKey, onPromptEdited]);
+    registerFlush?.(flushSaves);
+  }, [registerFlush, flushSaves]);
 
   // A new prompt changes what every answer is scored against: the bars are flagged for "Check all".
   function updateBasePrompt(value: string) {

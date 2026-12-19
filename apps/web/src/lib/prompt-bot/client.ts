@@ -41,15 +41,23 @@ export const saveAnswer = (id: string, questionId: string, patch: { answer?: str
     body: JSON.stringify(patch),
     keepalive: options.keepalive,
   });
-export const saveFollowUp = (id: string, questionId: string, followUpId: string, answer: string, options: SaveOptions = {}) =>
-  call<{ saved: true }>(`/api/v1/prompt-bot/sessions/${id}/answers/${questionId}/follow-ups/${followUpId}`, {
+export const saveFollowUp = (
+  id: string,
+  questionId: string,
+  followUp: { id: string; question: string; options: string[] },
+  answer: string,
+  options: SaveOptions = {},
+) =>
+  call<{ saved: true }>(`/api/v1/prompt-bot/sessions/${id}/answers/${questionId}/follow-ups/${followUp.id}`, {
     method: "PUT",
-    body: JSON.stringify({ answer }),
+    body: JSON.stringify({ answer, question: followUp.question, options: followUp.options }),
     keepalive: options.keepalive,
   });
 /** "Build a skill from this prompt": the prompt's skill task, created the first time. */
 export const startSkillJob = (id: string) =>
   call<{ jobId: string; created: boolean }>(`/api/v1/prompt-bot/sessions/${id}/skill-job`, { method: "POST", body: "{}" });
+/** Whether the prompt changed since its skill's brief was written. */
+export const skillJobStatus = (id: string) => call<{ jobId: string; stale: boolean }>(`/api/v1/prompt-bot/sessions/${id}/skill-job`);
 /** "Update the skill brief" after the prompt changed. */
 export const refreshSkillJobBrief = (id: string) =>
   call<{ jobId: string; updated: true }>(`/api/v1/prompt-bot/sessions/${id}/skill-job`, { method: "PATCH", body: "{}" });

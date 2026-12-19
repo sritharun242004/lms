@@ -16,7 +16,7 @@ vi.mock("@/lib/ai/claude", () => ({ enhanceTaskBrief }));
 vi.mock("@/lib/ai/usage", () => ({ consumeAiUsage }));
 vi.mock("@/lib/ai/config", () => ({ isAiConfigured }));
 
-import { composePromptContext, contextHash, refreshSkillBrief, startSkillFromPrompt } from "./skill-from-prompt";
+import { composePromptContext, contextHash, refreshSkillBrief, skillBriefStatus, startSkillFromPrompt } from "./skill-from-prompt";
 import type { SessionView } from "./sessions";
 
 const view: SessionView = {
@@ -135,11 +135,19 @@ describe("refreshSkillBrief", () => {
     });
   });
 
-  it("keeps the current brief when the rewrite fails, instead of replacing it with the raw context", async () => {
+  it("keeps the current brief when the rewrite fails, and passes the reason on", async () => {
     jobFind.mockResolvedValue({ id: "j1", title: "Calendar assistant" });
-    enhanceTaskBrief.mockRejectedValue(new Error("limit"));
-    await expect(refreshSkillBrief(view, "u1")).resolves.toEqual({ jobId: "j1", updated: false });
+    const limit = new Error("Daily limit reached");
+    consumeAiUsage.mockRejectedValueOnce(limit);
+    await expect(refreshSkillBrief(view, "u1")).rejects.toBe(limit);
     expect(jobUpdate).not.toHaveBeenCalled();
+  });
+
+  it("reports the brief as out of date only when the prompt changed since it was written", async () => {
+    jobFind.mockResolvedValue({ id: "j1", sourceContextHash: contextHash(composePromptContext(view)) });
+    await expect(skillBriefStatus(view, "u1")).resolves.toEqual({ jobId: "j1", stale: false });
+    jobFind.mockResolvedValue({ id: "j1", sourceContextHash: "older" });
+    await expect(skillBriefStatus(view, "u1")).resolves.toEqual({ jobId: "j1", stale: true });
   });
 
   it("does nothing when the prompt has no skill", async () => {

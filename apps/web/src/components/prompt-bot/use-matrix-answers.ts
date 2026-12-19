@@ -25,10 +25,18 @@ function differs(a: AnswerView, seen: Checked | undefined): boolean {
   return a.answer !== (seen?.answer ?? "") || (seen?.notRelevant ?? false) || followUpAnswersKey(a.followUps) !== (seen?.followUps ?? "");
 }
 
-/** The scorer's follow-ups, keeping any answer typed while the check was running. */
+/**
+ * The scorer's follow-ups, keeping any answer typed while the check was running: in place when the
+ * question is still there, or added back when the check replaced it (its save adds it back on the server).
+ */
 function keepTyped(server: FollowUp[], local: FollowUp[] | undefined): FollowUp[] {
-  const typed = new Map((local ?? []).map((f) => [f.id, f.answer]));
-  return server.map((f) => (typed.has(f.id) && typed.get(f.id) !== f.answer ? { ...f, answer: typed.get(f.id) ?? f.answer } : f));
+  const typed = new Map((local ?? []).filter((f) => f.answer.trim()).map((f) => [f.id, f]));
+  const merged = server.map((f) => {
+    const mine = typed.get(f.id);
+    return mine && mine.answer !== f.answer ? { ...f, answer: mine.answer } : f;
+  });
+  const replaced = [...typed.values()].filter((f) => !server.some((s) => s.id === f.id));
+  return [...merged, ...replaced];
 }
 
 type Options = {
@@ -36,7 +44,7 @@ type Options = {
   initialRevision: number;
   saveAnswer(questionId: string, patch: AnswerPatch, options: SaveOptions): Promise<CallResult<unknown>>;
   /** Saves an answer to one of a topic's follow-up questions (Prompt Bot only). */
-  saveFollowUp?(questionId: string, followUpId: string, answer: string, options: SaveOptions): Promise<CallResult<unknown>>;
+  saveFollowUp?(questionId: string, followUp: FollowUp, answer: string, options: SaveOptions): Promise<CallResult<unknown>>;
   /** Null when there is nothing to score with (no AI key): edits still save, and checking is not offered. */
   score: ((revision: number) => Promise<CallResult<ScoreReply>>) | null;
 };
@@ -207,6 +215,8 @@ export function useMatrixAnswers({ initialAnswers, initialRevision, saveAnswer, 
   const updateFollowUp = React.useCallback(
     (questionId: string, followUpId: string, answer: string) => {
       edited.current = true;
+      const followUp = (latestAnswers.current[questionId]?.followUps ?? []).find((f) => f.id === followUpId);
+      if (!followUp) return;
       setAnswers((prev) => {
         const current = prev[questionId] ?? emptyAnswer(questionId);
         const followUps = (current.followUps ?? []).map((f) => (f.id === followUpId ? { ...f, answer } : f));
@@ -215,7 +225,7 @@ export function useMatrixAnswers({ initialAnswers, initialRevision, saveAnswer, 
       queueSave(`followup:${questionId}:${followUpId}`, async (options) => {
         const save = calls.current.saveFollowUp;
         if (!save) return;
-        const saved = await save(questionId, followUpId, answer, options);
+        const saved = await save(questionId, followUp, answer, options);
         if (!saved.ok) toast.error(saved.message);
       });
     },

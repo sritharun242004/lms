@@ -43,14 +43,18 @@ export const contextHash = (context: string) => createHash("sha256").update(cont
  * sections) when AI is available, or the plain context when it is not or the call fails, so the flow
  * never blocks on it.
  */
-export async function writeSkillBrief(userId: string, title: string, context: string): Promise<{ brief: string; written: boolean }> {
+export async function writeSkillBrief(
+  userId: string,
+  title: string,
+  context: string,
+): Promise<{ brief: string; written: boolean; error?: unknown }> {
   if (!isAiConfigured()) return { brief: context, written: false };
   try {
     await consumeAiUsage(userId, "skill_enhance");
     const brief = await enhanceTaskBrief(buildEnhanceTaskMessage({ title, description: context }));
     return { brief, written: true };
-  } catch {
-    return { brief: context, written: false };
+  } catch (error) {
+    return { brief: context, written: false, error };
   }
 }
 
@@ -95,9 +99,20 @@ export async function refreshSkillBrief(
   const job = await prisma.skillJob.findFirst({ where: { sourceSessionId: view.id, userId }, select: { id: true, title: true } });
   if (!job) return null;
   const context = composePromptContext(view);
-  const { brief, written } = await writeSkillBrief(userId, job.title, context);
-  // Never swap a written (or hand-edited) brief for the raw context: leave it and say the update failed.
-  if (!written) return { jobId: job.id, updated: false };
+  const { brief, written, error } = await writeSkillBrief(userId, job.title, context);
+  // Never swap a written (or hand-edited) brief for the raw context. A real cause (such as the daily limit)
+  // is passed on so the person sees it; otherwise the caller reports that nothing was updated.
+  if (!written) {
+    if (error) throw error;
+    return { jobId: job.id, updated: false };
+  }
   await prisma.skillJob.update({ where: { id: job.id }, data: { description: brief, sourceContextHash: contextHash(context) } });
   return { jobId: job.id, updated: true };
+}
+
+/** Whether the prompt has changed since its skill's brief was written. Null when the prompt has no skill. */
+export async function skillBriefStatus(view: SessionView, userId: string): Promise<{ jobId: string; stale: boolean } | null> {
+  const job = await prisma.skillJob.findFirst({ where: { sourceSessionId: view.id, userId }, select: { id: true, sourceContextHash: true } });
+  if (!job) return null;
+  return { jobId: job.id, stale: job.sourceContextHash !== null && job.sourceContextHash !== contextHash(composePromptContext(view)) };
 }

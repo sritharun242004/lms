@@ -8,7 +8,7 @@ export type FollowUp = { id: string; question: string; options: string[]; answer
 export type GeneratedFollowUp = { question: string; options: string[] };
 
 export const MAX_NEW_FOLLOW_UPS = 2;
-export const MAX_FOLLOW_UPS = 6;
+export const MAX_FOLLOW_UPS = 8;
 export const MAX_FOLLOW_UP_OPTIONS = 4;
 export const FOLLOW_UP_QUESTION_LIMIT = 200;
 export const FOLLOW_UP_OPTION_LIMIT = 60;
@@ -60,10 +60,10 @@ export function sanitizeGeneratedFollowUps(value: unknown): GeneratedFollowUp[] 
 }
 
 /**
- * After a check: answered follow-ups always stay (they are part of the topic now). Open ones stay too,
- * with the same ids, until they are answered, so an answer typed while a check runs still finds its
- * question; the scorer's new questions only fill free places (at most two open, six in all). Once the
- * topic reaches 3/3 the open ones are dropped.
+ * After a check: answered follow-ups always stay, in their order (they are part of the topic now); open
+ * ones are replaced by the scorer's new questions (at most two), or dropped once the topic reaches 3/3.
+ * An answer typed into a question that is replaced meanwhile is not lost: saving it adds it back
+ * (`withSavedAnswer`).
  */
 export function mergeFollowUps(
   existing: FollowUp[],
@@ -73,14 +73,28 @@ export function mergeFollowUps(
 ): FollowUp[] {
   const answered = existing.filter((f) => f.answer.trim()).slice(0, MAX_FOLLOW_UPS);
   if (score >= 3) return answered;
-  const open = existing.filter((f) => !f.answer.trim()).slice(0, MAX_NEW_FOLLOW_UPS);
-  const room = Math.min(MAX_NEW_FOLLOW_UPS - open.length, MAX_FOLLOW_UPS - answered.length - open.length);
-  const asked = [...answered, ...open];
+  const room = Math.min(MAX_NEW_FOLLOW_UPS, MAX_FOLLOW_UPS - answered.length);
   const fresh = generated
-    .filter((g) => !asked.some((a) => sameQuestion(a.question, g.question)))
+    .filter((g) => !answered.some((a) => sameQuestion(a.question, g.question)))
     .slice(0, Math.max(0, room))
     .map((g) => ({ id: newId(), question: g.question, options: g.options, answer: "" }));
-  return [...answered, ...open, ...fresh];
+  return [...answered, ...fresh];
+}
+
+/**
+ * Saves one follow-up answer into a stored list. When the question was replaced by a check while the
+ * person was answering it, the answered question is added back (if there is room), so no answer is lost.
+ * Null when there is nothing to save it to.
+ */
+export function withSavedAnswer(
+  list: FollowUp[],
+  item: { id: string; answer: string; question?: string; options?: string[] },
+): FollowUp[] | null {
+  const answer = item.answer.trim().slice(0, FOLLOW_UP_ANSWER_LIMIT);
+  if (list.some((f) => f.id === item.id)) return list.map((f) => (f.id === item.id ? { ...f, answer } : f));
+  const question = (item.question ?? "").trim().slice(0, FOLLOW_UP_QUESTION_LIMIT);
+  if (!answer || !question || list.length >= MAX_FOLLOW_UPS) return null;
+  return [...list, { id: item.id, question, options: cleanOptions(item.options), answer }];
 }
 
 /** The topic's answer with its answered follow-ups appended, as the scorer and the enhancer read it. */

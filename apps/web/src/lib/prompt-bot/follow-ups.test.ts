@@ -6,6 +6,7 @@ import {
   parseFollowUps,
   sanitizeGeneratedFollowUps,
   withFollowUps,
+  withSavedAnswer,
   type FollowUp,
 } from "./follow-ups";
 
@@ -40,16 +41,27 @@ describe("follow-ups", () => {
     ]);
   });
 
-  it("keeps answered and open follow-ups with their ids, and adds new questions only where there is room", () => {
-    const merged = mergeFollowUps([answered, open], [{ question: "How many invites a day?", options: [] }, { question: "Third?", options: [] }], 1, newId);
-    expect(merged.map((f) => f.id)).toEqual(["a1", "o1", expect.stringMatching(/^f\d+$/)]);
-    expect(merged[2]).toMatchObject({ question: "How many invites a day?", answer: "" });
+  it("keeps answered follow-ups in order and replaces open ones with the scorer's new questions", () => {
+    const merged = mergeFollowUps([open, answered], [{ question: "How many invites a day?", options: [] }], 1, newId);
+    expect(merged.map((f) => f.question)).toEqual(["Which calendar do you use?", "How many invites a day?"]);
+    expect(merged[0]).toBe(answered);
   });
 
   it("never drops an answered follow-up, however many there are", () => {
-    const many = Array.from({ length: 6 }, (_, i) => ({ id: `a${i}`, question: `Q${i}?`, options: [], answer: `A${i}` }));
-    const merged = mergeFollowUps(many, [{ question: "New?", options: [] }], 2, newId);
-    expect(merged.map((f) => f.id)).toEqual(many.map((f) => f.id));
+    const many = Array.from({ length: 7 }, (_, i) => ({ id: `a${i}`, question: `Q${i}?`, options: [], answer: `A${i}` }));
+    const merged = mergeFollowUps(many, [{ question: "New?", options: [] }, { question: "Other?", options: [] }], 2, newId);
+    expect(merged.slice(0, 7).map((f) => f.id)).toEqual(many.map((f) => f.id));
+    expect(merged).toHaveLength(8);
+  });
+
+  it("saves an answer in place, or adds back an answered question a check replaced meanwhile", () => {
+    expect(withSavedAnswer([open], { id: "o1", answer: " Yes " })).toEqual([{ ...open, answer: "Yes" }]);
+    expect(withSavedAnswer([answered], { id: "gone", answer: "Yes", question: "Do you have admin access?", options: ["Yes", "No"] })).toEqual([
+      answered,
+      { id: "gone", question: "Do you have admin access?", options: ["Yes", "No"], answer: "Yes" },
+    ]);
+    expect(withSavedAnswer([answered], { id: "gone", answer: "" , question: "Q?" })).toBeNull();
+    expect(withSavedAnswer([answered], { id: "gone", answer: "Yes" })).toBeNull();
   });
 
   it("never re-asks a question that was already answered", () => {

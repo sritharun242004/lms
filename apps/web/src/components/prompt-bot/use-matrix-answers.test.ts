@@ -34,7 +34,7 @@ describe("useMatrixAnswers", () => {
     expect(result.current.answerFor("q1").followUps?.[0].answer).toBe("Google");
     expect(result.current.isChanged("q1")).toBe(true);
     await tick(600);
-    expect(saveFollowUp).toHaveBeenCalledWith("q1", "f1", "Google", {});
+    expect(saveFollowUp).toHaveBeenCalledWith("q1", followUps[0], "Google", {});
 
     await act(async () => {
       await result.current.check();

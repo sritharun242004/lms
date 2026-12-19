@@ -2,8 +2,9 @@
 import { prisma } from "@/lib/db/prisma";
 import { scoreAndApply, toAnswerView, type AnswerView } from "./score-run";
 import { readiness } from "./scoring";
-import { mergeFollowUps, parseFollowUps } from "./follow-ups";
-import { randomUUID } from "node:crypto";
+import { parseFollowUps } from "./follow-ups";
+import { applyScoredFollowUps } from "./follow-up-store";
+import type { ScoreResult } from "./scoring";
 
 export type { AnswerView };
 
@@ -104,7 +105,8 @@ export async function runScoring(sessionId: string, userId: string, revision: nu
   const view = await loadSessionView(sessionId, userId);
   if (!view) throw new Error("session not found");
   const questions = view.matrices.flatMap((m) => m.questions);
-  const stored = new Map(view.answers.map((a) => [a.questionId, a.followUps ?? []]));
+  /** The applied check's results, so its follow-up questions are written right after its scores. */
+  let applied: ScoreResult[] = [];
   return scoreAndApply({
     followUps: true,
     userId,
@@ -113,27 +115,25 @@ export async function runScoring(sessionId: string, userId: string, revision: nu
     questions,
     answers: view.answers,
     ensureRows: () => ensureAnswerRows(sessionId, questions.map((q) => q.id)),
-    readRevision: async () => {
-      // Read the follow-ups again now, after the slow scoring call, so an answer saved meanwhile is kept.
-      const rows = await prisma.promptBotAnswer.findMany({ where: { sessionId }, select: { questionId: true, followUps: true } });
-      for (const row of rows) stored.set(row.questionId, parseFollowUps(row.followUps));
-      return (await prisma.promptBotSession.findFirst({ where: { id: sessionId, userId }, select: { scoreRevision: true } }))?.scoreRevision ?? null;
-    },
-    applyOps: (results, scoredAt, next) => [
+    readRevision: async () =>
+      (await prisma.promptBotSession.findFirst({ where: { id: sessionId, userId }, select: { scoreRevision: true } }))?.scoreRevision ?? null,
+    applyOps: (results, scoredAt, next) => {
+      applied = results;
+      return [
       ...results.map((r) =>
         prisma.promptBotAnswer.update({
           where: { sessionId_questionId: { sessionId, questionId: r.questionId } },
-          data: {
-            score: r.score,
-            reason: r.reason,
-            scoredAt,
-            followUps: mergeFollowUps(stored.get(r.questionId) ?? [], r.followUps ?? [], r.score, randomUUID),
-          },
+          data: { score: r.score, reason: r.reason, scoredAt },
         }),
       ),
       prisma.promptBotSession.update({ where: { id: sessionId }, data: { scoreRevision: next } }),
-    ],
-    transaction: (ops) => prisma.$transaction(ops),
+      ];
+    },
+    transaction: async (ops) => {
+      await prisma.$transaction(ops);
+      // Locked read-merge-write per topic, so an answer saved at the same moment is never overwritten.
+      await applyScoredFollowUps(sessionId, applied);
+    },
     reload: async () => (await loadSessionView(sessionId, userId))?.answers ?? [],
   });
 }
