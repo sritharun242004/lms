@@ -66,28 +66,34 @@ describe("prompt bot instructions", () => {
     expect(out).toMatch(/"Please help us …"/);
   });
 
-  it("asks clarifying questions about gaps first, then mentors the person through the work", () => {
+  it("is ready to run: never re-asks the Design Think questions, covers gaps with stated assumptions", () => {
+    expect(ENHANCE_SYSTEM).toMatch(/ready to run as-is/);
+    expect(ENHANCE_SYSTEM).toMatch(/never asks them those questions again/);
+    expect(ENHANCE_SYSTEM).toMatch(/Never tell the AI to ask the person clarifying questions, to wait for answers, or to confirm a plan/);
     const it2 = rule("Iteration Request");
     expect(it2).toMatch(/<gaps>/);
-    expect(it2).toMatch(/first ask the user specific clarifying questions/);
-    expect(it2).toMatch(/wait for the answers/);
-    expect(it2).toMatch(/mentoring them/);
+    expect(it2).toMatch(/clearly stated working assumption/);
+    expect(it2).toMatch(/two or three options with their trade-offs/);
+    expect(it2).toMatch(/recommend one, and carry on/);
+    expect(it2).toMatch(/start on the deliverable straight away without asking questions first/);
+    expect(it2).toMatch(/Please begin with step 1 now\./);
+    expect(it2).not.toMatch(/wait for the answers/);
+    expect(it2).not.toMatch(/first ask the user/);
   });
 
   it("puts examples in only when a template, sample or style was given", () => {
     expect(rule("Examples")).toMatch(/only when a template, sample or style was given/);
   });
 
-  it("writes the plan as numbered steps from the plan answer, or proposes one for the user to confirm first", () => {
+  it("writes the plan as numbered steps from the plan answer, or writes a sensible one to run straight away", () => {
     const plan = rule("Iteration Request");
     expect(plan).toMatch(/numbered list/);
     expect(plan).toMatch(/What is the systematic plan to work on this\?/);
-    expect(plan).toMatch(/<gaps>/);
-    expect(plan).toMatch(/propose a sensible plan/);
-    expect(plan).toMatch(/confirm it with the user before executing/);
+    expect(plan).toMatch(/write a sensible plan from the rest of the input/);
+    expect(plan).not.toMatch(/confirm it with the user/);
   });
 
   it("versions the instructions", () => {
-    expect(INSTRUCTIONS_VERSION).toBe("prompt-bot-v5");
+    expect(INSTRUCTIONS_VERSION).toBe("prompt-bot-v6");
   });
 });

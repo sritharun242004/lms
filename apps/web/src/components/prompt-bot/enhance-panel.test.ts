@@ -103,8 +103,11 @@ describe("EnhancePanel", () => {
     expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
   });
 
-  it("says unanswered questions become clarifying questions for the AI", () => {
+  it("says unanswered questions become stated assumptions, and points back to the questions", () => {
     render(createElement(EnhancePanel, { ...props, unansweredCount: 3 }));
-    expect(screen.getByText(/3 questions not fully answered/)).toBeTruthy();
+    const note = screen.getByText(/3 questions not fully answered/);
+    expect(note.textContent).toMatch(/fills those gaps with stated assumptions/);
+    expect(note.textContent).toMatch(/Answer them on the left/);
+    expect(note.textContent).not.toMatch(/check them with you/);
   });
 });

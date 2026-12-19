@@ -55,7 +55,7 @@ export function Workspace({ initial }: { initial: SessionView }) {
     if (
       gaps.length > 0 &&
       !window.confirm(
-        `${gaps.length} questions aren't fully answered yet${unchecked ? " (some changes haven't been checked)" : ""}. The enhanced prompt will ask the AI to check them with you first. Continue?`,
+        `${gaps.length} question${gaps.length === 1 ? " isn't" : "s aren't"} fully answered yet${unchecked ? " (some changes haven't been checked)" : ""}. For a sharper prompt, answer ${gaps.length === 1 ? "it" : "them"} on the left first. If you continue, the prompt fills the gaps with sensible assumptions the AI states as it works. Continue?`,
       )
     )
       return;
