@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { errorResponse, successResponse } from "@/lib/api/response";
 import { loadSessionView } from "@/lib/prompt-bot/sessions";
-import { refreshSkillBrief, skillBriefStatus, startSkillFromPrompt } from "@/lib/prompt-bot/skill-from-prompt";
+import { BriefRewriteError, refreshSkillBrief, skillBriefStatus, startSkillFromPrompt } from "@/lib/prompt-bot/skill-from-prompt";
 import { aiErrorResponse } from "@/lib/prompt-bot/http";
 
 /** "Build a skill from this prompt": opens the prompt's skill task, creating it (with its brief) the first time. */
@@ -29,12 +29,11 @@ export async function PATCH(_req: NextRequest, { params }: { params: Promise<{ i
   try {
     result = await refreshSkillBrief(view, user.id);
   } catch (error) {
-    return aiErrorResponse(error);
+    // Only the AI step's failure is an AI error; anything else (such as the database) stays a server error.
+    if (error instanceof BriefRewriteError) return aiErrorResponse(error.cause);
+    throw error;
   }
   if (!result) return errorResponse("This prompt has no skill yet", "NOT_FOUND", 404);
-  if (!result.updated) {
-    return errorResponse("Couldn't update the skill brief right now. Your brief is unchanged; try again in a moment.", "BRIEF_NOT_UPDATED", 503);
-  }
   return successResponse(result);
 }
 

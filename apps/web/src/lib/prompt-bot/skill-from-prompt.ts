@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db/prisma";
 import { enhanceTaskBrief } from "@/lib/ai/claude";
-import { isAiConfigured } from "@/lib/ai/config";
+import { AiNotConfiguredError, isAiConfigured } from "@/lib/ai/config";
 import { consumeAiUsage } from "@/lib/ai/usage";
 import { buildEnhanceTaskMessage } from "@/lib/skills/jobs/instructions";
 import { JOB_LIMITS } from "@/lib/skills/limits";
@@ -92,22 +92,23 @@ export async function startSkillFromPrompt(
  * task's answers, files and skills are kept; the caller rewrites the questions next. Null when there is no
  * skill for this prompt.
  */
-export async function refreshSkillBrief(
-  view: SessionView,
-  userId: string,
-): Promise<{ jobId: string; updated: boolean } | null> {
+/** The brief couldn't be rewritten; `cause` says why (no AI key, the daily limit, a failed call). */
+export class BriefRewriteError extends Error {
+  constructor(readonly cause: unknown) {
+    super("The skill brief could not be rewritten");
+    this.name = "BriefRewriteError";
+  }
+}
+
+export async function refreshSkillBrief(view: SessionView, userId: string): Promise<{ jobId: string } | null> {
   const job = await prisma.skillJob.findFirst({ where: { sourceSessionId: view.id, userId }, select: { id: true, title: true } });
   if (!job) return null;
   const context = composePromptContext(view);
   const { brief, written, error } = await writeSkillBrief(userId, job.title, context);
-  // Never swap a written (or hand-edited) brief for the raw context. A real cause (such as the daily limit)
-  // is passed on so the person sees it; otherwise the caller reports that nothing was updated.
-  if (!written) {
-    if (error) throw error;
-    return { jobId: job.id, updated: false };
-  }
+  // Never swap a written (or hand-edited) brief for the raw context: leave it and say why it didn't change.
+  if (!written) throw new BriefRewriteError(error ?? new AiNotConfiguredError());
   await prisma.skillJob.update({ where: { id: job.id }, data: { description: brief, sourceContextHash: contextHash(context) } });
-  return { jobId: job.id, updated: true };
+  return { jobId: job.id };
 }
 
 /** Whether the prompt has changed since its skill's brief was written. Null when the prompt has no skill. */

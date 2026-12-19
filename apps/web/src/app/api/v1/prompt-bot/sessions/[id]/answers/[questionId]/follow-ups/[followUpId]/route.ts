@@ -19,9 +19,14 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
   const user = await getCurrentUser();
   if (!user) return errorResponse("Authentication required", "UNAUTHORIZED", 401);
   const { id, questionId, followUpId } = await params;
+  // Follow-up ids are always server-made UUIDs.
+  if (!z.string().uuid().safeParse(followUpId).success) return errorResponse("Follow-up question not found", "NOT_FOUND", 404);
   const parsed = Body.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return validationErrorResponse(parsed.error);
-  const saved = await saveFollowUpAnswer(user.id, id, questionId, { id: followUpId, ...parsed.data });
-  if (!saved) return errorResponse("Follow-up question not found", "NOT_FOUND", 404);
+  const outcome = await saveFollowUpAnswer(user.id, id, questionId, { id: followUpId, ...parsed.data });
+  if (outcome === "missing") return errorResponse("Follow-up question not found", "NOT_FOUND", 404);
+  if (outcome === "full") {
+    return errorResponse("This topic already has as many quick answers as it can hold. Add the detail to the topic's answer box.", "FOLLOW_UPS_FULL", 409);
+  }
   return successResponse({ saved: true });
 }

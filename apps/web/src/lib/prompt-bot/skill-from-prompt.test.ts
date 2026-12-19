@@ -128,7 +128,7 @@ describe("refreshSkillBrief", () => {
   it("rewrites the brief from the prompt as it is now and records what it was written from", async () => {
     jobFind.mockResolvedValue({ id: "j1", title: "Calendar assistant" });
     enhanceTaskBrief.mockResolvedValue("## Purpose\nUpdated.");
-    await expect(refreshSkillBrief(view, "u1")).resolves.toEqual({ jobId: "j1", updated: true });
+    await expect(refreshSkillBrief(view, "u1")).resolves.toEqual({ jobId: "j1" });
     expect(jobUpdate).toHaveBeenCalledWith({
       where: { id: "j1" },
       data: { description: "## Purpose\nUpdated.", sourceContextHash: contextHash(composePromptContext(view)) },
@@ -139,7 +139,7 @@ describe("refreshSkillBrief", () => {
     jobFind.mockResolvedValue({ id: "j1", title: "Calendar assistant" });
     const limit = new Error("Daily limit reached");
     consumeAiUsage.mockRejectedValueOnce(limit);
-    await expect(refreshSkillBrief(view, "u1")).rejects.toBe(limit);
+    await expect(refreshSkillBrief(view, "u1")).rejects.toMatchObject({ name: "BriefRewriteError", cause: limit });
     expect(jobUpdate).not.toHaveBeenCalled();
   });
 

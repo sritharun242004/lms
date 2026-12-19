@@ -54,13 +54,34 @@ describe("follow-ups", () => {
     expect(merged).toHaveLength(8);
   });
 
+  it("keeps the id of an open question the scorer asks again", () => {
+    const merged = mergeFollowUps([open], [{ question: "do you have ADMIN access?", options: [] }], 1, newId);
+    expect(merged.map((f) => f.id)).toEqual(["o1"]);
+  });
+
+  it("puts an answer to a replaced question onto the same question, never a duplicate", () => {
+    const reasked = { ...open, id: "o9" };
+    expect(withSavedAnswer([reasked], { id: "o1", answer: "Yes", question: open.question })).toEqual([{ ...reasked, answer: "Yes" }]);
+  });
+
+  it("treats clearing a replaced question's answer as nothing to save", () => {
+    expect(withSavedAnswer([answered], { id: "gone", answer: "", question: "Q?" })).toEqual([answered]);
+  });
+
+  it("makes room by dropping an open question, and refuses only when every place holds an answer", () => {
+    const answeredMany = Array.from({ length: 7 }, (_, i) => ({ id: `a${i}`, question: `Q${i}?`, options: [], answer: `A${i}` }));
+    const withOpen = withSavedAnswer([...answeredMany, open], { id: "n1", answer: "Yes", question: "New?" });
+    expect(withOpen?.map((f) => f.id)).toEqual([...answeredMany.map((f) => f.id), "n1"]);
+    const full = [...answeredMany, { ...answered, id: "a7", question: "Q7?" }];
+    expect(withSavedAnswer(full, { id: "n1", answer: "Yes", question: "New?" })).toBeNull();
+  });
+
   it("saves an answer in place, or adds back an answered question a check replaced meanwhile", () => {
     expect(withSavedAnswer([open], { id: "o1", answer: " Yes " })).toEqual([{ ...open, answer: "Yes" }]);
     expect(withSavedAnswer([answered], { id: "gone", answer: "Yes", question: "Do you have admin access?", options: ["Yes", "No"] })).toEqual([
       answered,
       { id: "gone", question: "Do you have admin access?", options: ["Yes", "No"], answer: "Yes" },
     ]);
-    expect(withSavedAnswer([answered], { id: "gone", answer: "" , question: "Q?" })).toBeNull();
     expect(withSavedAnswer([answered], { id: "gone", answer: "Yes" })).toBeNull();
   });
 

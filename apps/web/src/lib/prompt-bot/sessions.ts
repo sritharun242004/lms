@@ -3,8 +3,7 @@ import { prisma } from "@/lib/db/prisma";
 import { scoreAndApply, toAnswerView, type AnswerView } from "./score-run";
 import { readiness } from "./scoring";
 import { parseFollowUps } from "./follow-ups";
-import { applyScoredFollowUps } from "./follow-up-store";
-import type { ScoreResult } from "./scoring";
+import { applyCheck } from "./follow-up-store";
 
 export type { AnswerView };
 
@@ -105,8 +104,6 @@ export async function runScoring(sessionId: string, userId: string, revision: nu
   const view = await loadSessionView(sessionId, userId);
   if (!view) throw new Error("session not found");
   const questions = view.matrices.flatMap((m) => m.questions);
-  /** The applied check's results, so its follow-up questions are written right after its scores. */
-  let applied: ScoreResult[] = [];
   return scoreAndApply({
     followUps: true,
     userId,
@@ -117,23 +114,8 @@ export async function runScoring(sessionId: string, userId: string, revision: nu
     ensureRows: () => ensureAnswerRows(sessionId, questions.map((q) => q.id)),
     readRevision: async () =>
       (await prisma.promptBotSession.findFirst({ where: { id: sessionId, userId }, select: { scoreRevision: true } }))?.scoreRevision ?? null,
-    applyOps: (results, scoredAt, next) => {
-      applied = results;
-      return [
-      ...results.map((r) =>
-        prisma.promptBotAnswer.update({
-          where: { sessionId_questionId: { sessionId, questionId: r.questionId } },
-          data: { score: r.score, reason: r.reason, scoredAt },
-        }),
-      ),
-      prisma.promptBotSession.update({ where: { id: sessionId }, data: { scoreRevision: next } }),
-      ];
-    },
-    transaction: async (ops) => {
-      await prisma.$transaction(ops);
-      // Locked read-merge-write per topic, so an answer saved at the same moment is never overwritten.
-      await applyScoredFollowUps(sessionId, applied);
-    },
+    // Scores, follow-up questions and the revision in one locked transaction.
+    apply: (results, scoredAt, next) => applyCheck(sessionId, userId, results, scoredAt, next),
     reload: async () => (await loadSessionView(sessionId, userId))?.answers ?? [],
   });
 }

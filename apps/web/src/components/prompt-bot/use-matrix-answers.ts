@@ -3,7 +3,7 @@ import * as React from "react";
 import { toast } from "sonner";
 import { debounce, type CallResult, type SaveOptions, type ScoreReply } from "@/lib/prompt-bot/client";
 import type { AnswerView } from "@/lib/prompt-bot/sessions";
-import { followUpAnswersKey, type FollowUp } from "@/lib/prompt-bot/follow-ups";
+import { followUpAnswersKey, withSavedAnswer, type FollowUp } from "@/lib/prompt-bot/follow-ups";
 
 export const SAVE_DELAY_MS = 600;
 
@@ -27,16 +27,16 @@ function differs(a: AnswerView, seen: Checked | undefined): boolean {
 
 /**
  * The scorer's follow-ups, keeping any answer typed while the check was running: in place when the
- * question is still there, or added back when the check replaced it (its save adds it back on the server).
+ * question is still there (by id, or the same question asked again), or added back when the check
+ * replaced it and there is room, as the save does on the server (`withSavedAnswer`).
  */
 function keepTyped(server: FollowUp[], local: FollowUp[] | undefined): FollowUp[] {
-  const typed = new Map((local ?? []).filter((f) => f.answer.trim()).map((f) => [f.id, f]));
-  const merged = server.map((f) => {
-    const mine = typed.get(f.id);
-    return mine && mine.answer !== f.answer ? { ...f, answer: mine.answer } : f;
-  });
-  const replaced = [...typed.values()].filter((f) => !server.some((s) => s.id === f.id));
-  return [...merged, ...replaced];
+  let next = server;
+  for (const mine of (local ?? []).filter((f) => f.answer.trim())) {
+    const placed = withSavedAnswer(next, mine);
+    if (placed) next = placed;
+  }
+  return next;
 }
 
 type Options = {

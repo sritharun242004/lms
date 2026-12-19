@@ -15,7 +15,8 @@ export const FOLLOW_UP_OPTION_LIMIT = 60;
 export const FOLLOW_UP_ANSWER_LIMIT = 1000;
 
 const text = (value: unknown, limit: number) => (typeof value === "string" ? value.trim().slice(0, limit) : "");
-const sameQuestion = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Same question, ignoring case and surrounding spaces. */
+export const sameQuestion = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 function cleanOptions(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -60,10 +61,9 @@ export function sanitizeGeneratedFollowUps(value: unknown): GeneratedFollowUp[] 
 }
 
 /**
- * After a check: answered follow-ups always stay, in their order (they are part of the topic now); open
- * ones are replaced by the scorer's new questions (at most two), or dropped once the topic reaches 3/3.
- * An answer typed into a question that is replaced meanwhile is not lost: saving it adds it back
- * (`withSavedAnswer`).
+ * After a check: answered follow-ups always stay, in their order (they are part of the topic now). Open
+ * ones are replaced by the scorer's new questions (at most two); a question asked again keeps its id, so
+ * an answer being typed into it still lands. Once the topic reaches 3/3 the open ones are dropped.
  */
 export function mergeFollowUps(
   existing: FollowUp[],
@@ -73,18 +73,24 @@ export function mergeFollowUps(
 ): FollowUp[] {
   const answered = existing.filter((f) => f.answer.trim()).slice(0, MAX_FOLLOW_UPS);
   if (score >= 3) return answered;
+  const open = existing.filter((f) => !f.answer.trim());
   const room = Math.min(MAX_NEW_FOLLOW_UPS, MAX_FOLLOW_UPS - answered.length);
   const fresh = generated
     .filter((g) => !answered.some((a) => sameQuestion(a.question, g.question)))
     .slice(0, Math.max(0, room))
-    .map((g) => ({ id: newId(), question: g.question, options: g.options, answer: "" }));
+    .map((g) => {
+      const same = open.find((o) => sameQuestion(o.question, g.question));
+      return { id: same?.id ?? newId(), question: g.question, options: g.options, answer: "" };
+    });
   return [...answered, ...fresh];
 }
 
 /**
- * Saves one follow-up answer into a stored list. When the question was replaced by a check while the
- * person was answering it, the answered question is added back (if there is room), so no answer is lost.
- * Null when there is nothing to save it to.
+ * Saves one follow-up answer into a stored list. When a check replaced the question while it was being
+ * answered, the answer goes onto the same question if it is still listed, or the question is added back,
+ * so no answer is lost. Clearing the answer of a question that is gone changes nothing. Null only when
+ * the question can't be placed: no question text came with it, or the topic already holds the most
+ * answered questions it can.
  */
 export function withSavedAnswer(
   list: FollowUp[],
@@ -92,9 +98,19 @@ export function withSavedAnswer(
 ): FollowUp[] | null {
   const answer = item.answer.trim().slice(0, FOLLOW_UP_ANSWER_LIMIT);
   if (list.some((f) => f.id === item.id)) return list.map((f) => (f.id === item.id ? { ...f, answer } : f));
+  if (!answer) return list;
   const question = (item.question ?? "").trim().slice(0, FOLLOW_UP_QUESTION_LIMIT);
-  if (!answer || !question || list.length >= MAX_FOLLOW_UPS) return null;
-  return [...list, { id: item.id, question, options: cleanOptions(item.options), answer }];
+  if (!question) return null;
+  const same = list.find((f) => sameQuestion(f.question, question));
+  if (same) return list.map((f) => (f === same ? { ...f, answer } : f));
+  // Make room by dropping an open question; a topic full of answered ones takes no more.
+  let room = list;
+  if (room.length >= MAX_FOLLOW_UPS) {
+    const open = room.findIndex((f) => !f.answer.trim());
+    if (open === -1) return null;
+    room = room.filter((_, i) => i !== open);
+  }
+  return [...room, { id: item.id, question, options: cleanOptions(item.options), answer }];
 }
 
 /** The topic's answer with its answered follow-ups appended, as the scorer and the enhancer read it. */

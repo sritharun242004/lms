@@ -36,9 +36,14 @@ export async function scoreAndApply(args: {
   answers: AnswerView[];
   ensureRows: () => Promise<void>;
   readRevision: () => Promise<number | null>;
-  /** Writes for the results plus the new revision, run in one transaction. */
-  applyOps: (results: ScoreResult[], scoredAt: Date, revision: number) => Prisma.PrismaPromise<unknown>[];
-  transaction: (ops: Prisma.PrismaPromise<unknown>[]) => Promise<unknown>;
+  /** Writes for the results plus the new revision, run in one transaction (when `apply` isn't given). */
+  applyOps?: (results: ScoreResult[], scoredAt: Date, revision: number) => Prisma.PrismaPromise<unknown>[];
+  transaction?: (ops: Prisma.PrismaPromise<unknown>[]) => Promise<unknown>;
+  /**
+   * Instead of applyOps/transaction: checks the revision and writes everything in one transaction of its
+   * own. False when a newer check got there first (Prompt Bot, whose follow-ups need a locked merge).
+   */
+  apply?: (results: ScoreResult[], scoredAt: Date, revision: number) => Promise<boolean>;
   reload: () => Promise<AnswerView[]>;
   /** Ask follow-up questions for topics under 3/3 (Prompt Bot). */
   followUps?: boolean;
@@ -50,8 +55,15 @@ export async function scoreAndApply(args: {
   await consumeAiUsage(args.userId, "score");
   const results = await scoreQuestions(buildScoringText(args.scoringBase, context), relevantQuestions, { followUps: args.followUps });
 
+  if (args.apply) {
+    if (!(await args.apply(results, new Date(), args.revision))) {
+      const current = await args.readRevision();
+      return { applied: false, revision: current ?? args.revision, answers: args.answers };
+    }
+    return { applied: true, revision: args.revision, answers: await args.reload() };
+  }
   const current = await args.readRevision();
-  if (current === null || !shouldApplyRevision(args.revision, current)) {
+  if (current === null || !shouldApplyRevision(args.revision, current) || !args.applyOps || !args.transaction) {
     return { applied: false, revision: current ?? args.revision, answers: args.answers };
   }
   await args.transaction(args.applyOps(results, new Date(), args.revision));

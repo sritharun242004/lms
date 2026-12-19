@@ -54,19 +54,31 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
   }, []);
   const hasSkill = job !== null;
 
+  /** Bumped by every brief check, build and update; a check's reply is used only if nothing came after it. */
+  const briefEpoch = React.useRef(0);
+  const stepRef = React.useRef<SessionStep>("prompt");
   React.useEffect(() => {
-    const read = () => setStep(stepFromSessionHash(window.location.hash, hasSkill));
+    stepRef.current = step;
+  });
+
+  /** Saves what was typed on the prompt step, then asks the server whether the skill's brief is out of date. */
+  const checkBrief = React.useCallback(async () => {
+    const epoch = ++briefEpoch.current;
+    await flushRef.current?.();
+    const status = await skillJobStatus(initial.id);
+    if (status.ok && epoch === briefEpoch.current) setChanged(status.data.stale);
+  }, [initial.id]);
+
+  React.useEffect(() => {
+    const read = () => {
+      const next = stepFromSessionHash(window.location.hash, hasSkill);
+      if (next !== "prompt" && stepRef.current === "prompt" && hasSkill) void checkBrief();
+      setStep(next);
+    };
     read();
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
-  }, [hasSkill]);
-
-  /** Saves what was typed on the prompt step, then asks the server whether the skill's brief is out of date. */
-  async function checkBrief() {
-    await flushRef.current?.();
-    const status = await skillJobStatus(initial.id);
-    if (status.ok) setChanged(status.data.stale);
-  }
+  }, [hasSkill, checkBrief]);
 
   function go(next: SessionStep) {
     if (next !== "prompt" && step === "prompt" && hasSkill) void checkBrief();
@@ -77,6 +89,7 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
 
   async function buildSkill() {
     if (job) return go("skill");
+    briefEpoch.current += 1;
     setBuilding(true);
     try {
       await flushRef.current?.();
@@ -92,6 +105,7 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
   }
 
   async function refreshBrief() {
+    briefEpoch.current += 1;
     setRefreshing(true);
     try {
       await flushRef.current?.();
