@@ -26,5 +26,8 @@ export async function PATCH(_req: NextRequest, { params }: { params: Promise<{ i
   if (!view) return errorResponse("Session not found", "NOT_FOUND", 404);
   const result = await refreshSkillBrief(view, user.id);
   if (!result) return errorResponse("This prompt has no skill yet", "NOT_FOUND", 404);
+  if (!result.updated) {
+    return errorResponse("Couldn't update the skill brief right now. Your brief is unchanged; try again in a moment.", "BRIEF_NOT_UPDATED", 503);
+  }
   return successResponse(result);
 }

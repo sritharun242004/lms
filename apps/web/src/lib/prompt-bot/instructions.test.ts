@@ -72,8 +72,9 @@ describe("prompt bot instructions", () => {
     expect(ENHANCE_SYSTEM).toMatch(/treat them as part of that answer/);
     expect(ENHANCE_SYSTEM).toMatch(/Never tell the AI to ask the person clarifying questions, to wait for answers, or to confirm a plan/);
     const it2 = rule("Iteration Request");
-    expect(it2).toMatch(/<gaps>[^.]*leave them out/);
-    expect(it2).toMatch(/Never fill them with invented details or working assumptions, and never ask about them/);
+    expect(it2).toMatch(/<gaps> lists the Design Think topics not yet fully answered\. Use whatever the person did write about them in <answers>; leave out only what they did not say/);
+    expect(it2).toMatch(/Never fill it with invented details or working assumptions, and never ask about it/);
+    expect(ENHANCE_SYSTEM).not.toMatch(/each assumption/);
     expect(it2).toMatch(/start on the deliverable straight away without asking questions first/);
     expect(it2).toMatch(/Please begin with step 1 now\./);
     expect(it2).not.toMatch(/assume …/);
@@ -101,6 +102,6 @@ describe("prompt bot instructions", () => {
   });
 
   it("versions the instructions", () => {
-    expect(INSTRUCTIONS_VERSION).toBe("prompt-bot-v7");
+    expect(INSTRUCTIONS_VERSION).toBe("prompt-bot-v8");
   });
 });

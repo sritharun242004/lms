@@ -14,6 +14,11 @@ type Props = { state: MatrixAnswers; questionId: string };
  */
 export function FollowUpQuestions({ state, questionId }: Props) {
   const followUps = state.answerFor(questionId).followUps ?? [];
+  // Whether each answer came from tapping an option (shown on the chip) or from typing (shown in the box).
+  // Typing text that happens to equal an option stays in the box instead of jumping to the chip.
+  const [tapped, setTapped] = React.useState<Record<string, boolean>>(() =>
+    Object.fromEntries(followUps.map((f) => [f.id, f.options.includes(f.answer)])),
+  );
   if (followUps.length === 0) return null;
   const open = followUps.filter((f) => !f.answer.trim()).length;
 
@@ -29,7 +34,8 @@ export function FollowUpQuestions({ state, questionId }: Props) {
       </div>
       <ol className="mt-3 flex flex-col gap-4">
         {followUps.map((f) => {
-          const picked = f.options.find((o) => o === f.answer) ?? null;
+          const fromTap = tapped[f.id] ?? f.options.includes(f.answer);
+          const picked = fromTap ? (f.options.find((o) => o === f.answer) ?? null) : null;
           const answered = Boolean(f.answer.trim());
           const inputId = `follow-up-${f.id}`;
           return (
@@ -50,7 +56,10 @@ export function FollowUpQuestions({ state, questionId }: Props) {
                         key={option}
                         type="button"
                         aria-pressed={on}
-                        onClick={() => state.updateFollowUp(questionId, f.id, on ? "" : option)}
+                        onClick={() => {
+                          setTapped((t) => ({ ...t, [f.id]: true }));
+                          state.updateFollowUp(questionId, f.id, on ? "" : option);
+                        }}
                         className={cn(
                           "rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
                           on
@@ -68,7 +77,10 @@ export function FollowUpQuestions({ state, questionId }: Props) {
                 <Input
                   id={inputId}
                   value={picked ? "" : f.answer}
-                  onChange={(e) => state.updateFollowUp(questionId, f.id, e.target.value)}
+                  onChange={(e) => {
+                    setTapped((t) => ({ ...t, [f.id]: false }));
+                    state.updateFollowUp(questionId, f.id, e.target.value);
+                  }}
                   placeholder={f.options.length > 0 ? "Or type your own answer" : "Type your answer"}
                   className="h-9 bg-white/70 text-sm dark:bg-white/5"
                 />

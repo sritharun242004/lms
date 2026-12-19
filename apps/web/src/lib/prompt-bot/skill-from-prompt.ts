@@ -88,11 +88,16 @@ export async function startSkillFromPrompt(
  * task's answers, files and skills are kept; the caller rewrites the questions next. Null when there is no
  * skill for this prompt.
  */
-export async function refreshSkillBrief(view: SessionView, userId: string): Promise<{ jobId: string } | null> {
+export async function refreshSkillBrief(
+  view: SessionView,
+  userId: string,
+): Promise<{ jobId: string; updated: boolean } | null> {
   const job = await prisma.skillJob.findFirst({ where: { sourceSessionId: view.id, userId }, select: { id: true, title: true } });
   if (!job) return null;
   const context = composePromptContext(view);
-  const { brief } = await writeSkillBrief(userId, job.title, context);
+  const { brief, written } = await writeSkillBrief(userId, job.title, context);
+  // Never swap a written (or hand-edited) brief for the raw context: leave it and say the update failed.
+  if (!written) return { jobId: job.id, updated: false };
   await prisma.skillJob.update({ where: { id: job.id }, data: { description: brief, sourceContextHash: contextHash(context) } });
-  return { jobId: job.id };
+  return { jobId: job.id, updated: true };
 }

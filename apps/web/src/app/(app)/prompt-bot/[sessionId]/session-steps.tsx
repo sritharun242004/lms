@@ -89,7 +89,8 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
       setJob(loaded.data);
       setJobKey((k) => k + 1);
       setChanged(false);
-      toast.success("Skill brief and questions updated from your prompt.");
+      if (rewritten.ok) toast.success("Skill brief and questions updated from your prompt.");
+      else toast.warning(`Skill brief updated, but the questions couldn't be rewritten: ${rewritten.message} Press Regenerate to try again.`);
     } finally {
       setRefreshing(false);
     }
@@ -135,12 +136,15 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
       </nav>
 
       <div hidden={step !== "prompt"}>
-        <Workspace initial={initial} skill={{ hasSkill, building, onBuild: () => void buildSkill() }} />
+        <Workspace
+          initial={initial}
+          skill={{ hasSkill, building, onBuild: () => void buildSkill(), onPromptEdited: () => hasSkill && setChanged(true) }}
+        />
       </div>
       {job && changed && step !== "prompt" && (
         <div role="status" className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 rounded-2xl bg-warning/10 px-4 py-3 text-sm">
           <p className="min-w-0 flex-1 basis-72">
-            Your prompt has changed since this skill was started. Update the brief so the skill matches it. Your answers and files are kept.
+            Your prompt has changed since this skill was started. Updating rewrites the skill brief from your prompt, replacing any edits you made to the brief. Your answers and files are kept.
           </p>
           <Button size="sm" variant="outline" onClick={() => void refreshBrief()} disabled={refreshing} aria-busy={refreshing || undefined}>
             {refreshing ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />}

@@ -40,11 +40,16 @@ describe("follow-ups", () => {
     ]);
   });
 
-  it("keeps answered follow-ups and replaces open ones with the new questions", () => {
-    const merged = mergeFollowUps([answered, open], [{ question: "How many invites a day?", options: [] }], 1, newId);
-    expect(merged.map((f) => f.question)).toEqual(["Which calendar do you use?", "How many invites a day?"]);
-    expect(merged[0]).toBe(answered);
-    expect(merged[1].answer).toBe("");
+  it("keeps answered and open follow-ups with their ids, and adds new questions only where there is room", () => {
+    const merged = mergeFollowUps([answered, open], [{ question: "How many invites a day?", options: [] }, { question: "Third?", options: [] }], 1, newId);
+    expect(merged.map((f) => f.id)).toEqual(["a1", "o1", expect.stringMatching(/^f\d+$/)]);
+    expect(merged[2]).toMatchObject({ question: "How many invites a day?", answer: "" });
+  });
+
+  it("never drops an answered follow-up, however many there are", () => {
+    const many = Array.from({ length: 6 }, (_, i) => ({ id: `a${i}`, question: `Q${i}?`, options: [], answer: `A${i}` }));
+    const merged = mergeFollowUps(many, [{ question: "New?", options: [] }], 2, newId);
+    expect(merged.map((f) => f.id)).toEqual(many.map((f) => f.id));
   });
 
   it("never re-asks a question that was already answered", () => {

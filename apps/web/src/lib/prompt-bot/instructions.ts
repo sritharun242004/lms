@@ -2,7 +2,7 @@
  * Prompt Bot's instructions to Claude. Bump INSTRUCTIONS_VERSION whenever any
  * text here changes; it is stored on every enhancement for comparison.
  */
-export const INSTRUCTIONS_VERSION = "prompt-bot-v7";
+export const INSTRUCTIONS_VERSION = "prompt-bot-v8";
 
 export type PromptQuestionContext = {
   id: string;
@@ -46,14 +46,14 @@ How to write each element:
 - ## Context: one or more rich paragraphs in the first person plural ("We are…", "We are now…"; "I am…" only when the person clearly works alone) that describe the organisation, the situation, the goal and the audience using all the facts from the basic prompt and the answers. Put the key facts in **bold**.
 - ## Data: the specifics the AI must work from (offers, figures, requirements, constraints, lists, and any documents or files the person mentions) as flowing sentences with inline numbering, for example "We offer **…**, such as 1) … 2) … 3) …". Do not use bullet points here.
 - ## Output Expectations: what the finished work must look like: the deliverable, its format (for example a document with headings, a table, code, Markdown or HTML), length, level of detail, tone and style, and who it is for. Start with the concrete ask in a direct, warm voice ("Please help us …").
-- ## Iteration Request: how the AI should get the work done in one go. <gaps> lists the Design Think topics the person chose not to complete: leave them out. Never fill them with invented details or working assumptions, and never ask about them. Give the systematic plan as a short numbered list (1., 2., 3.), one action per step: build it from the answer to "What is the systematic plan to work on this?", keeping the person's steps and their order; when that question has no answer or is listed in <gaps>, write a sensible plan from the rest of the input. Tell the AI to use its own judgement on anything the prompt does not specify, to start on the deliverable straight away without asking questions first, and to end by inviting the person to ask for a refinement. Finish this section with a direct start ("Please begin with step 1 now.").
+- ## Iteration Request: how the AI should get the work done in one go. <gaps> lists the Design Think topics not yet fully answered. Use whatever the person did write about them in <answers>; leave out only what they did not say. Never fill it with invented details or working assumptions, and never ask about it. Give the systematic plan as a short numbered list (1., 2., 3.), one action per step: build it from the answer to "What is the systematic plan to work on this?", keeping the person's steps and their order; when that question has no answer or is listed in <gaps>, write a sensible plan from the rest of the input. Tell the AI to use its own judgement on anything the prompt does not specify, to start on the deliverable straight away without asking questions first, and to end by inviting the person to ask for a refinement. Finish this section with a direct start ("Please begin with step 1 now.").
 - ## Examples: only when a template, sample or style was given: describe it and tell the AI to follow its structure, tone and style exactly.
 
 Rules for the whole prompt:
 - Use only facts from the basic prompt and the answers. Never invent facts, numbers, names, credentials, dates or company details about the person, their organisation or their situation; the Persona's expertise is the only invented detail allowed.
 - Never write placeholders, blanks or brackets for someone to fill in, and never add a "Missing details" list or any other note addressed to the person; leave out anything the person did not give.
 - Never tell the AI to ask the person clarifying questions, to wait for answers, or to confirm a plan before starting: everything it needs is in the prompt.
-- Write 250-600 words in total, and never more than 600: keep each assumption to one short line and each plan step to one action.
+- Write 250-600 words in total, and never more than 600: keep each plan step to one action.
 - Output only the prompt itself: no preamble, title, explanation or closing remark, and do not wrap it in a code block.`;
 
 function relevant(questions: PromptQuestionContext[]) {

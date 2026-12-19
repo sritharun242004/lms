@@ -60,8 +60,10 @@ export function sanitizeGeneratedFollowUps(value: unknown): GeneratedFollowUp[] 
 }
 
 /**
- * After a check: answered follow-ups always stay (they are part of the topic now); open ones are
- * replaced by the scorer's new questions, or dropped once the topic reaches 3/3.
+ * After a check: answered follow-ups always stay (they are part of the topic now). Open ones stay too,
+ * with the same ids, until they are answered, so an answer typed while a check runs still finds its
+ * question; the scorer's new questions only fill free places (at most two open, six in all). Once the
+ * topic reaches 3/3 the open ones are dropped.
  */
 export function mergeFollowUps(
   existing: FollowUp[],
@@ -69,13 +71,16 @@ export function mergeFollowUps(
   score: number,
   newId: () => string,
 ): FollowUp[] {
-  const answered = existing.filter((f) => f.answer.trim());
-  if (score >= 3) return answered.slice(0, MAX_FOLLOW_UPS);
+  const answered = existing.filter((f) => f.answer.trim()).slice(0, MAX_FOLLOW_UPS);
+  if (score >= 3) return answered;
+  const open = existing.filter((f) => !f.answer.trim()).slice(0, MAX_NEW_FOLLOW_UPS);
+  const room = Math.min(MAX_NEW_FOLLOW_UPS - open.length, MAX_FOLLOW_UPS - answered.length - open.length);
+  const asked = [...answered, ...open];
   const fresh = generated
-    .filter((g) => !answered.some((a) => sameQuestion(a.question, g.question)))
-    .slice(0, MAX_NEW_FOLLOW_UPS)
+    .filter((g) => !asked.some((a) => sameQuestion(a.question, g.question)))
+    .slice(0, Math.max(0, room))
     .map((g) => ({ id: newId(), question: g.question, options: g.options, answer: "" }));
-  return [...answered, ...fresh].slice(-MAX_FOLLOW_UPS);
+  return [...answered, ...open, ...fresh];
 }
 
 /** The topic's answer with its answered follow-ups appended, as the scorer and the enhancer read it. */

@@ -61,6 +61,8 @@ export default async function SkillsBuilderPage({ searchParams }: { searchParams
     }),
   ]);
   const jobs = trim(jobRows, size);
+  // The prompt page needs the AI key; without it, a task opens on its own page, where downloads still work.
+  const aiReady = isAiConfigured();
   const packs = trim(packRows, size);
 
   return (
@@ -87,7 +89,7 @@ export default async function SkillsBuilderPage({ searchParams }: { searchParams
             {jobs.rows.map((job) => (
               <li key={job.id}>
                 {/* A task built from a prompt opens with its prompt, as steps 2–3 there. */}
-                <Link href={job.sourceSessionId ? `/prompt-bot/${job.sourceSessionId}#skill` : `/prompt-bot/skills/${job.id}`} className={ROW}>
+                <Link href={job.sourceSessionId && aiReady ? `/prompt-bot/${job.sourceSessionId}#skill` : `/prompt-bot/skills/${job.id}`} className={ROW}>
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{job.title}</span>
                     <span className="block text-xs tabular-nums text-muted-foreground">

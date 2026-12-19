@@ -113,8 +113,12 @@ export async function runScoring(sessionId: string, userId: string, revision: nu
     questions,
     answers: view.answers,
     ensureRows: () => ensureAnswerRows(sessionId, questions.map((q) => q.id)),
-    readRevision: async () =>
-      (await prisma.promptBotSession.findFirst({ where: { id: sessionId, userId }, select: { scoreRevision: true } }))?.scoreRevision ?? null,
+    readRevision: async () => {
+      // Read the follow-ups again now, after the slow scoring call, so an answer saved meanwhile is kept.
+      const rows = await prisma.promptBotAnswer.findMany({ where: { sessionId }, select: { questionId: true, followUps: true } });
+      for (const row of rows) stored.set(row.questionId, parseFollowUps(row.followUps));
+      return (await prisma.promptBotSession.findFirst({ where: { id: sessionId, userId }, select: { scoreRevision: true } }))?.scoreRevision ?? null;
+    },
     applyOps: (results, scoredAt, next) => [
       ...results.map((r) =>
         prisma.promptBotAnswer.update({

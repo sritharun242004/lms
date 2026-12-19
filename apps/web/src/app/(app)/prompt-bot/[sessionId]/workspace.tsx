@@ -9,11 +9,20 @@ import { BuildSkillCard } from "./build-skill-card";
 import { MatrixPanel } from "@/components/prompt-bot/matrix-panel";
 import { useActiveQuestion, useMatrixAnswers } from "@/components/prompt-bot/use-matrix-answers";
 import { unansweredQuestionIds } from "@/lib/prompt-bot/scoring";
+import { withFollowUps } from "@/lib/prompt-bot/follow-ups";
 import { getSession, patchSession, readEnhanceStream, saveAnswer, saveFollowUp, scoreSession } from "@/lib/prompt-bot/client";
 import type { SessionView } from "@/lib/prompt-bot/sessions";
 
 /** `skill`: the way into building a skill from this prompt (steps 2–3), shown once a prompt has been enhanced. */
-export function Workspace({ initial, skill }: { initial: SessionView; skill?: { hasSkill: boolean; building: boolean; onBuild(): void } }) {
+type SkillHooks = {
+  hasSkill: boolean;
+  building: boolean;
+  onBuild(): void;
+  /** Called when what the skill brief is written from (the prompt, an answer or a quick answer) changes here. */
+  onPromptEdited?(): void;
+};
+
+export function Workspace({ initial, skill }: { initial: SessionView; skill?: SkillHooks }) {
   const view = initial;
   const [basePrompt, setBasePrompt] = React.useState(initial.basePrompt);
   const matrix = useMatrixAnswers({
@@ -42,6 +51,17 @@ export function Workspace({ initial, skill }: { initial: SessionView; skill?: { 
 
   const questions = view.matrices.flatMap((m) => m.questions);
   const gaps = unansweredQuestionIds(questions.map((q) => matrix.answerFor(q.id)));
+
+  // What the skill brief is written from; scores are left out, so a check alone never counts as a change.
+  const contextKey = [basePrompt, ...questions.map((q) => {
+    const a = matrix.answerFor(q.id);
+    return `${a.notRelevant ? "-" : ""}${withFollowUps(a.answer, a.followUps)}`;
+  })].join("\u0000");
+  const firstKey = React.useRef(contextKey);
+  const onPromptEdited = skill?.onPromptEdited;
+  React.useEffect(() => {
+    if (contextKey !== firstKey.current) onPromptEdited?.();
+  }, [contextKey, onPromptEdited]);
 
   // A new prompt changes what every answer is scored against: the bars are flagged for "Check all".
   function updateBasePrompt(value: string) {

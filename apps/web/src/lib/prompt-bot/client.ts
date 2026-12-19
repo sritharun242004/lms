@@ -52,7 +52,7 @@ export const startSkillJob = (id: string) =>
   call<{ jobId: string; created: boolean }>(`/api/v1/prompt-bot/sessions/${id}/skill-job`, { method: "POST", body: "{}" });
 /** "Update the skill brief" after the prompt changed. */
 export const refreshSkillJobBrief = (id: string) =>
-  call<{ jobId: string }>(`/api/v1/prompt-bot/sessions/${id}/skill-job`, { method: "PATCH", body: "{}" });
+  call<{ jobId: string; updated: true }>(`/api/v1/prompt-bot/sessions/${id}/skill-job`, { method: "PATCH", body: "{}" });
 export const scoreSession = (id: string, revision: number) =>
   call<ScoreReply>(`/api/v1/prompt-bot/sessions/${id}/score`, { method: "POST", body: JSON.stringify({ revision }) });
 

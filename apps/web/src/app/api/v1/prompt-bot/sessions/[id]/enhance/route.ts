@@ -9,7 +9,7 @@ import { consumeAiUsage } from "@/lib/ai/usage";
 import { aiErrorResponse } from "@/lib/prompt-bot/http";
 import { buildEnhanceMessage, INSTRUCTIONS_VERSION, type PromptQuestionContext } from "@/lib/prompt-bot/instructions";
 import { unansweredQuestionIds } from "@/lib/prompt-bot/scoring";
-import { withFollowUps } from "@/lib/prompt-bot/follow-ups";
+import { buildQuestionContext } from "@/lib/prompt-bot/score-run";
 import { loadSessionView } from "@/lib/prompt-bot/sessions";
 
 export const maxDuration = 300;
@@ -29,13 +29,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return aiErrorResponse(error);
   }
 
-  const byId = new Map(view.answers.map((a) => [a.questionId, a]));
-  const questions: PromptQuestionContext[] = view.matrices.flatMap((m) =>
-    m.questions.map((q) => {
-      const a = byId.get(q.id);
-      return { id: q.id, text: q.text, guidance: q.guidance, answer: withFollowUps(a?.answer ?? "", a?.followUps), score: a?.score ?? 0, notRelevant: a?.notRelevant ?? false };
-    }),
-  );
+  // The same topic text the scorer reads: each answer with its answered follow-ups.
+  const questions: PromptQuestionContext[] = buildQuestionContext(view.matrices.flatMap((m) => m.questions), view.answers);
   const gaps = unansweredQuestionIds(questions.map((q) => ({ questionId: q.id, score: q.score, notRelevant: q.notRelevant })));
   const encoder = new TextEncoder();
 

@@ -128,11 +128,18 @@ describe("refreshSkillBrief", () => {
   it("rewrites the brief from the prompt as it is now and records what it was written from", async () => {
     jobFind.mockResolvedValue({ id: "j1", title: "Calendar assistant" });
     enhanceTaskBrief.mockResolvedValue("## Purpose\nUpdated.");
-    await expect(refreshSkillBrief(view, "u1")).resolves.toEqual({ jobId: "j1" });
+    await expect(refreshSkillBrief(view, "u1")).resolves.toEqual({ jobId: "j1", updated: true });
     expect(jobUpdate).toHaveBeenCalledWith({
       where: { id: "j1" },
       data: { description: "## Purpose\nUpdated.", sourceContextHash: contextHash(composePromptContext(view)) },
     });
+  });
+
+  it("keeps the current brief when the rewrite fails, instead of replacing it with the raw context", async () => {
+    jobFind.mockResolvedValue({ id: "j1", title: "Calendar assistant" });
+    enhanceTaskBrief.mockRejectedValue(new Error("limit"));
+    await expect(refreshSkillBrief(view, "u1")).resolves.toEqual({ jobId: "j1", updated: false });
+    expect(jobUpdate).not.toHaveBeenCalled();
   });
 
   it("does nothing when the prompt has no skill", async () => {

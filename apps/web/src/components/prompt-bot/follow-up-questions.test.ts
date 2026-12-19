@@ -42,4 +42,15 @@ describe("FollowUpQuestions", () => {
     fireEvent.change(screen.getByLabelText("How many invites a day?"), { target: { value: "About 20" } });
     expect(updateFollowUp).toHaveBeenCalledWith("q1", "f2", "About 20");
   });
+
+  it("keeps typed text in the box even when it matches an option", () => {
+    const followUps = [{ id: "f1", question: "Which calendar do you use?", options: ["Google"], answer: "" }];
+    const { state } = stateWith(followUps);
+    const { rerender } = render(createElement(FollowUpQuestions, { state, questionId: "q1" }));
+    fireEvent.change(screen.getByLabelText("Which calendar do you use?"), { target: { value: "Google" } });
+    followUps[0].answer = "Google";
+    rerender(createElement(FollowUpQuestions, { state, questionId: "q1" }));
+    expect((screen.getByLabelText("Which calendar do you use?") as HTMLInputElement).value).toBe("Google");
+    expect(screen.getByRole("button", { name: "Google" }).getAttribute("aria-pressed")).toBe("false");
+  });
 });
