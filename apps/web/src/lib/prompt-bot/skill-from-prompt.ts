@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db/prisma";
-import { enhanceTaskBrief } from "@/lib/ai/claude";
+import { enhanceTaskBrief, nameTask } from "@/lib/ai/claude";
 import { AiNotConfiguredError, isAiConfigured } from "@/lib/ai/config";
 import { consumeAiUsage } from "@/lib/ai/usage";
 import { buildEnhanceTaskMessage } from "@/lib/skills/jobs/instructions";
@@ -33,6 +33,34 @@ export function composePromptContext(session: ContextSource): string {
   const parts = [session.basePrompt.trim()];
   if (topics.length) parts.push(`## What I told Prompt Bot about it\n\n${topics.join("\n\n")}`);
   return parts.join("\n\n").slice(0, JOB_LIMITS.descriptionChars);
+}
+
+/** A prompt's first line cut to a word boundary: the fallback title when naming the task fails. */
+export function shortTitle(text: string, limit = 48): string {
+  const line = text.trim().split("\n")[0]?.trim().replace(/[.!?:;,]+$/, "") ?? "";
+  if (line.length <= limit) return line || "Untitled task";
+  // Prefer the whole first sentence when it fits.
+  const sentence = line.split(/(?<=[.!?])\s/)[0].replace(/[.!?:;,]+$/, "");
+  if (sentence.length <= limit) return sentence;
+  const cut = line.slice(0, limit + 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 20 ? cut.slice(0, space) : line.slice(0, limit)).replace(/[.!?:;,]+$/, "")}…`;
+}
+
+/**
+ * The task's title: a short name for it (2 to 5 words) when AI is available, so the plugin's default name
+ * and ID read well, or the prompt's first line cut to a word boundary. Runs alongside the brief and is not
+ * metered separately: it is part of starting the skill.
+ */
+async function taskTitle(view: SessionView, context: string): Promise<string> {
+  const fallback = shortTitle(view.title);
+  if (!isAiConfigured()) return fallback;
+  try {
+    const name = (await nameTask(context)).slice(0, JOB_LIMITS.titleChars);
+    return name.split(/\s+/).length <= 8 && name.length >= 3 ? name : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 /** Fingerprint of the context a brief was written from; a different value means the prompt changed since. */
@@ -70,8 +98,8 @@ export async function startSkillFromPrompt(
   if (!owned) return null;
   if (owned.skillJob) return { jobId: owned.skillJob.id, created: false };
 
-  const title = view.title.slice(0, JOB_LIMITS.titleChars);
   const context = composePromptContext(view);
+  const title = await taskTitle(view, context);
   const { brief } = await writeSkillBrief(userId, title, context);
   try {
     const job = await prisma.skillJob.create({

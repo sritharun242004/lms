@@ -295,6 +295,23 @@ export async function enhanceTaskBrief(message: string): Promise<string> {
   return brief.slice(0, JOB_LIMITS.descriptionChars);
 }
 
+const TitleReply = z.object({ title: z.string() });
+
+/** A short name (2 to 5 words) for a recurring task, used as a skill task's title and its plugin's default name. */
+export async function nameTask(text: string): Promise<string> {
+  const result = await structured({
+    model: FAST_MODEL,
+    requestOptions: ENHANCE_REQUEST,
+    system:
+      "Name the recurring task the person describes in 2 to 5 words, in Title Case, the way a tool or a document is named (for example \"Calendar Invite Triage\" or \"Monthly Sales Report\"). Use the person's own terms. No quotes, no trailing punctuation, no words like \"AI\" or \"Assistant\" unless the task is about one. Reply in the title field.",
+    user: `<task>\n${text.slice(0, 6000)}\n</task>`,
+    schema: object({ title: STRING }),
+    parse: TitleReply,
+    maxTokens: 100,
+  });
+  return result.title.replace(/["“”]/g, "").replace(/[.!?:;,]+$/, "").trim();
+}
+
 export const ESSENTIAL_NAMES = ["triggers", "inputs", "steps", "output", "quality", "avoid"] as const;
 const QUESTION_FILE_HINTS = ["REFERENCE", "INPUT", "TEMPLATE", "BRAND", "NONE"] as const;
 

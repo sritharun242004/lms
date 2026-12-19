@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { sessionFind, jobCreate, jobFind, jobUpdate, enhanceTaskBrief, consumeAiUsage, isAiConfigured } = vi.hoisted(() => ({
+const { sessionFind, jobCreate, jobFind, jobUpdate, enhanceTaskBrief, nameTask, consumeAiUsage, isAiConfigured } = vi.hoisted(() => ({
+  nameTask: vi.fn(),
   jobUpdate: vi.fn(),
   sessionFind: vi.fn(),
   jobCreate: vi.fn(),
@@ -12,11 +13,11 @@ const { sessionFind, jobCreate, jobFind, jobUpdate, enhanceTaskBrief, consumeAiU
 vi.mock("@/lib/db/prisma", () => ({
   prisma: { promptBotSession: { findFirst: sessionFind }, skillJob: { create: jobCreate, findFirst: jobFind, update: jobUpdate } },
 }));
-vi.mock("@/lib/ai/claude", () => ({ enhanceTaskBrief }));
+vi.mock("@/lib/ai/claude", () => ({ enhanceTaskBrief, nameTask }));
 vi.mock("@/lib/ai/usage", () => ({ consumeAiUsage }));
 vi.mock("@/lib/ai/config", () => ({ isAiConfigured }));
 
-import { composePromptContext, contextHash, refreshSkillBrief, skillBriefStatus, startSkillFromPrompt } from "./skill-from-prompt";
+import { composePromptContext, contextHash, refreshSkillBrief, shortTitle, skillBriefStatus, startSkillFromPrompt } from "./skill-from-prompt";
 import type { SessionView } from "./sessions";
 
 const view: SessionView = {
@@ -77,6 +78,7 @@ describe("composePromptContext", () => {
 describe("startSkillFromPrompt", () => {
   it("creates a linked task whose brief is written from the prompt's context", async () => {
     sessionFind.mockResolvedValue({ id: "s1", skillJob: null });
+    nameTask.mockResolvedValue("Calendar assistant");
     enhanceTaskBrief.mockResolvedValue("## Purpose\nI keep my calendar under control.");
     jobCreate.mockResolvedValue({ id: "j1" });
 
@@ -154,5 +156,26 @@ describe("refreshSkillBrief", () => {
     jobFind.mockResolvedValue(null);
     await expect(refreshSkillBrief(view, "u1")).resolves.toBeNull();
     expect(jobUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe("task title", () => {
+  it("names the task briefly, falling back to the prompt's first line cut at a word", async () => {
+    sessionFind.mockResolvedValue({ id: "s1", skillJob: null });
+    enhanceTaskBrief.mockResolvedValue("brief");
+    jobCreate.mockResolvedValue({ id: "j1" });
+    nameTask.mockResolvedValue("Calendar Invite Triage");
+    await startSkillFromPrompt(view, "u1");
+    expect(jobCreate.mock.calls[0][0].data.title).toBe("Calendar Invite Triage");
+
+    nameTask.mockRejectedValue(new Error("down"));
+    await startSkillFromPrompt({ ...view, title: "I want to build an ai to manage my calendar. I get too many invites, scheduling" }, "u1");
+    expect(jobCreate.mock.calls[1][0].data.title).toBe("I want to build an ai to manage my calendar");
+  });
+
+  it("cuts long first lines at a word boundary", () => {
+    expect(shortTitle("Weekly report.")).toBe("Weekly report");
+    expect(shortTitle("I want to build an ai to manage my calendar. I get too many invites")).toBe("I want to build an ai to manage my calendar");
+    expect(shortTitle("Prepare the monthly board pack for the leadership team every first Monday")).toBe("Prepare the monthly board pack for the…");
   });
 });
