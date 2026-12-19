@@ -33,7 +33,13 @@ import { QuestionsPanel } from "./questions-panel";
 import { SkillsPanel } from "./skills-panel";
 import { TaskPanel, taskShortMessageId } from "./task-panel";
 
-type Props = { initial: JobView; aiConfigured: boolean; isAdmin: boolean };
+/**
+ * Embedded in a Prompt Bot prompt ("Build a skill from this prompt"): the prompt page owns the step bar and
+ * the URL hash, the Task step becomes a collapsible brief box above the questions, and Back from the
+ * questions returns to the prompt.
+ */
+export type EmbeddedJob = { step: "questions" | "skills"; onStep(step: "questions" | "skills"): void; onBackToPrompt(): void };
+type Props = { initial: JobView; aiConfigured: boolean; isAdmin: boolean; embedded?: EmbeddedJob };
 
 /** maxFileBytes: the server's effective per-file upload cap, for every upload box below (defaults to the no-S3 cap). */
 export function JobWorkspace({ maxFileBytes = JOB_LIMITS.fileBytes, ...props }: Props & { maxFileBytes?: number }) {
@@ -44,7 +50,7 @@ export function JobWorkspace({ maxFileBytes = JOB_LIMITS.fileBytes, ...props }: 
   );
 }
 
-function Workspace({ initial, aiConfigured, isAdmin }: Props) {
+function Workspace({ initial, aiConfigured, isAdmin, embedded }: Props) {
   const router = useRouter();
   const [job, setJob] = React.useState(initial);
   const jobRef = React.useRef(job);
@@ -80,14 +86,20 @@ function Workspace({ initial, aiConfigured, isAdmin }: Props) {
   const { markStale, check, queueSave } = state;
 
   // The step lives in the URL hash, so reload and Back keep it.
+  const isEmbedded = Boolean(embedded);
   React.useEffect(() => {
+    if (isEmbedded) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the hash is browser-only state, read after hydration
     setStep(stepFromHash(window.location.hash));
     const read = () => setStep(stepFromHash(window.location.hash));
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
-  }, []);
+  }, [isEmbedded]);
   function go(next: JobStep) {
+    if (embedded) {
+      if (next !== "task") embedded.onStep(next);
+      return;
+    }
     setStep(next);
     window.history.replaceState(null, "", `#${next}`);
   }
@@ -99,9 +111,10 @@ function Workspace({ initial, aiConfigured, isAdmin }: Props) {
   // Questions and Skills stay locked until the description is long enough or the task has questions;
   // a locked step in the URL shows the task step instead.
   const canLeave = canLeaveTask(description, job.questions.length);
-  const shown: JobStep = canLeave ? step : "task";
+  const shown: JobStep = canLeave ? (embedded ? embedded.step : step) : "task";
   const stepIndex = JOB_STEPS.findIndex((s) => s.id === shown);
-  const prevStep = stepIndex > 0 ? JOB_STEPS[stepIndex - 1] : null;
+  // Embedded, the Task step is the brief box, so the questions step has no step before it here.
+  const prevStep = stepIndex > 0 && !(embedded && shown === "questions") ? JOB_STEPS[stepIndex - 1] : null;
   const nextStep = stepIndex < JOB_STEPS.length - 1 ? JOB_STEPS[stepIndex + 1] : null;
 
   // Analysis and generation run after their requests return, so the job is polled while either is running.
@@ -376,7 +389,7 @@ function Workspace({ initial, aiConfigured, isAdmin }: Props) {
               Download plugin<span className="sr-only">{`, latest version (v${job.plugin.latestVersion})`}</span>
             </Button>
           )}
-          <Button
+          {!embedded && <Button
             variant="ghost"
             size="icon"
             aria-label="Delete task"
@@ -384,13 +397,13 @@ function Workspace({ initial, aiConfigured, isAdmin }: Props) {
             onClick={() => void remove()}
           >
             <Trash2 className="size-4" aria-hidden />
-          </Button>
+          </Button>}
         </div>
       </header>
 
       {!aiConfigured && <NotConfigured isAdmin={isAdmin} />}
 
-      <nav aria-label="Steps">
+      {!embedded && <nav aria-label="Steps">
         <ol className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           {JOB_STEPS.map((s, i) => {
             const current = shown === s.id;
@@ -432,7 +445,7 @@ function Workspace({ initial, aiConfigured, isAdmin }: Props) {
             );
           })}
         </ol>
-      </nav>
+      </nav>}
 
       <div role="status">
         {stalled && (
@@ -442,16 +455,42 @@ function Workspace({ initial, aiConfigured, isAdmin }: Props) {
         )}
       </div>
 
-      <div hidden={shown !== "task"}>
-        <TaskPanel
-          jobId={job.id}
-          description={description}
-          company={company}
-          aiConfigured={aiConfigured}
-          onDescriptionChange={updateDescription}
-          onCompanyChange={updateCompany}
-        />
-      </div>
+      {embedded && shown !== "task" && (
+        <details hidden={shown !== "questions"} className="glass group rounded-[1.75rem] px-5 py-4 open:pb-5">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 [&::-webkit-details-marker]:hidden">
+            Skill brief (from your prompt)
+            <span className="text-xs font-normal text-muted-foreground group-open:hidden">Show and edit</span>
+            <span className="hidden text-xs font-normal text-muted-foreground group-open:inline">Hide</span>
+          </summary>
+          <div className="mt-4">
+            <TaskPanel
+              jobId={job.id}
+              description={description}
+              company={company}
+              aiConfigured={aiConfigured}
+              onDescriptionChange={updateDescription}
+              onCompanyChange={updateCompany}
+            />
+          </div>
+        </details>
+      )}
+      {(!embedded || shown === "task") && (
+        <div hidden={shown !== "task"}>
+          {embedded && (
+            <p className="mb-3 text-sm text-muted-foreground">
+              Your skill brief needs a little more detail before the questions can be written. Add to it below.
+            </p>
+          )}
+          <TaskPanel
+            jobId={job.id}
+            description={description}
+            company={company}
+            aiConfigured={aiConfigured}
+            onDescriptionChange={updateDescription}
+            onCompanyChange={updateCompany}
+          />
+        </div>
+      )}
       <div hidden={shown !== "questions"}>
         <QuestionsPanel
           job={job}
@@ -486,6 +525,11 @@ function Workspace({ initial, aiConfigured, isAdmin }: Props) {
           <Button type="button" variant="ghost" onClick={() => goAndScroll(prevStep.id)}>
             <ArrowLeft className="size-4" aria-hidden />
             Back: {prevStep.label}
+          </Button>
+        ) : embedded ? (
+          <Button type="button" variant="ghost" onClick={embedded.onBackToPrompt}>
+            <ArrowLeft className="size-4" aria-hidden />
+            Back: Prompt
           </Button>
         ) : (
           <span />

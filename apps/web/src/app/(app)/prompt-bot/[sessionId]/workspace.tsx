@@ -5,13 +5,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { AnswerCheck, checkOnShortcut } from "@/components/prompt-bot/answer-check";
 import { EnhancePanel } from "@/components/prompt-bot/enhance-panel";
 import { FollowUpQuestions } from "@/components/prompt-bot/follow-up-questions";
+import { BuildSkillCard } from "./build-skill-card";
 import { MatrixPanel } from "@/components/prompt-bot/matrix-panel";
 import { useActiveQuestion, useMatrixAnswers } from "@/components/prompt-bot/use-matrix-answers";
 import { unansweredQuestionIds } from "@/lib/prompt-bot/scoring";
 import { getSession, patchSession, readEnhanceStream, saveAnswer, saveFollowUp, scoreSession } from "@/lib/prompt-bot/client";
 import type { SessionView } from "@/lib/prompt-bot/sessions";
 
-export function Workspace({ initial }: { initial: SessionView }) {
+/** `skill`: the way into building a skill from this prompt (steps 2–3), shown once a prompt has been enhanced. */
+export function Workspace({ initial, skill }: { initial: SessionView; skill?: { hasSkill: boolean; building: boolean; onBuild(): void } }) {
   const view = initial;
   const [basePrompt, setBasePrompt] = React.useState(initial.basePrompt);
   const matrix = useMatrixAnswers({
@@ -195,6 +197,9 @@ export function Workspace({ initial }: { initial: SessionView }) {
           onEnhance={() => void enhance()}
           unansweredCount={gaps.length}
         />
+        {skill && (version !== null || skill.hasSkill) && !streaming && (
+          <BuildSkillCard hasSkill={skill.hasSkill} building={skill.building} onBuild={skill.onBuild} />
+        )}
         <p className="text-center text-xs text-muted-foreground">
           Your prompts are stored in the LMS and sent to Anthropic&apos;s API to analyse them.
         </p>

@@ -47,6 +47,9 @@ export const saveFollowUp = (id: string, questionId: string, followUpId: string,
     body: JSON.stringify({ answer }),
     keepalive: options.keepalive,
   });
+/** "Build a skill from this prompt": the prompt's skill task, created the first time. */
+export const startSkillJob = (id: string) =>
+  call<{ jobId: string; created: boolean }>(`/api/v1/prompt-bot/sessions/${id}/skill-job`, { method: "POST", body: "{}" });
 export const scoreSession = (id: string, revision: number) =>
   call<ScoreReply>(`/api/v1/prompt-bot/sessions/${id}/score`, { method: "POST", body: JSON.stringify({ revision }) });
 
