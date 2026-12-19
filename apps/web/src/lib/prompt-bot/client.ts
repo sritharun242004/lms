@@ -41,6 +41,12 @@ export const saveAnswer = (id: string, questionId: string, patch: { answer?: str
     body: JSON.stringify(patch),
     keepalive: options.keepalive,
   });
+export const saveFollowUp = (id: string, questionId: string, followUpId: string, answer: string, options: SaveOptions = {}) =>
+  call<{ saved: true }>(`/api/v1/prompt-bot/sessions/${id}/answers/${questionId}/follow-ups/${followUpId}`, {
+    method: "PUT",
+    body: JSON.stringify({ answer }),
+    keepalive: options.keepalive,
+  });
 export const scoreSession = (id: string, revision: number) =>
   call<ScoreReply>(`/api/v1/prompt-bot/sessions/${id}/score`, { method: "POST", body: JSON.stringify({ revision }) });
 

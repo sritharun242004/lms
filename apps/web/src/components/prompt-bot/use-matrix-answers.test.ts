@@ -18,6 +18,32 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("useMatrixAnswers", () => {
+  it("saves a follow-up answer and marks its topic for checking, keeping it when the check replies", async () => {
+    const saveFollowUp = vi.fn(() => ok({ saved: true }));
+    const followUps = [{ id: "f1", question: "Which calendar?", options: ["Google"], answer: "" }];
+    const initial = [{ questionId: "q1", answer: "Too many invites", score: 1, reason: "Vague", notRelevant: false, followUps }];
+    const score = vi.fn(() =>
+      ok({ applied: true, revision: 1, answers: [{ ...initial[0], score: 2, reason: "Better", followUps: [{ ...followUps[0], answer: "Google" }] }] }),
+    );
+    const { result } = renderHook(() =>
+      useMatrixAnswers({ initialAnswers: initial, initialRevision: 0, saveAnswer: vi.fn(() => ok({ saved: true })), saveFollowUp, score }),
+    );
+    expect(result.current.isChanged("q1")).toBe(false);
+
+    act(() => result.current.updateFollowUp("q1", "f1", "Google"));
+    expect(result.current.answerFor("q1").followUps?.[0].answer).toBe("Google");
+    expect(result.current.isChanged("q1")).toBe(true);
+    await tick(600);
+    expect(saveFollowUp).toHaveBeenCalledWith("q1", "f1", "Google", {});
+
+    await act(async () => {
+      await result.current.check();
+    });
+    expect(result.current.answerFor("q1").score).toBe(2);
+    expect(result.current.answerFor("q1").followUps?.[0].answer).toBe("Google");
+    expect(result.current.isChanged("q1")).toBe(false);
+  });
+
   it("saves after a pause but never scores on its own", async () => {
     const saveAnswer = vi.fn(() => ok({ saved: true }));
     const score = vi.fn(() => ok({ applied: true, revision: 5, answers: [] }));

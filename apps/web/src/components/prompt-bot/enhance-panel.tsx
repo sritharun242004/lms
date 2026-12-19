@@ -65,8 +65,8 @@ export function EnhancePanel({ content, contentKey, streaming, version, versions
           <h2 id="enhanced-heading" className="font-semibold">Enhanced prompt{version ? ` · v${version}` : ""}</h2>
           {unansweredCount > 0 && !streaming && (
             <p className="text-xs text-muted-foreground">
-              {unansweredCount} question{unansweredCount === 1 ? "" : "s"} not fully answered. The prompt fills{" "}
-              {unansweredCount === 1 ? "that gap" : "those gaps"} with stated assumptions. Answer {unansweredCount === 1 ? "it" : "them"} on the left and press Enhance again to make it sharper.
+              {unansweredCount} topic{unansweredCount === 1 ? "" : "s"} not complete, so the prompt uses only what you&apos;ve answered. Answer{" "}
+              {unansweredCount === 1 ? "its" : "their"} quick questions on the left and press Enhance again for a fuller prompt.
             </p>
           )}
         </div>

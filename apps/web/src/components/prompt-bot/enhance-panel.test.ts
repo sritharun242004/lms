@@ -103,11 +103,11 @@ describe("EnhancePanel", () => {
     expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
   });
 
-  it("says unanswered questions become stated assumptions, and points back to the questions", () => {
+  it("says incomplete topics are left out, and points back to their quick questions", () => {
     render(createElement(EnhancePanel, { ...props, unansweredCount: 3 }));
-    const note = screen.getByText(/3 questions not fully answered/);
-    expect(note.textContent).toMatch(/fills those gaps with stated assumptions/);
-    expect(note.textContent).toMatch(/Answer them on the left/);
-    expect(note.textContent).not.toMatch(/check them with you/);
+    const note = screen.getByText(/3 topics not complete/);
+    expect(note.textContent).toMatch(/uses only what you've answered/);
+    expect(note.textContent).toMatch(/Answer their quick questions on the left/);
+    expect(note.textContent).not.toMatch(/assumptions|check them with you/);
   });
 });

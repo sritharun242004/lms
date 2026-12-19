@@ -4,10 +4,11 @@ import { toast } from "sonner";
 import { Textarea } from "@/components/ui/textarea";
 import { AnswerCheck, checkOnShortcut } from "@/components/prompt-bot/answer-check";
 import { EnhancePanel } from "@/components/prompt-bot/enhance-panel";
+import { FollowUpQuestions } from "@/components/prompt-bot/follow-up-questions";
 import { MatrixPanel } from "@/components/prompt-bot/matrix-panel";
 import { useActiveQuestion, useMatrixAnswers } from "@/components/prompt-bot/use-matrix-answers";
 import { unansweredQuestionIds } from "@/lib/prompt-bot/scoring";
-import { getSession, patchSession, readEnhanceStream, saveAnswer, scoreSession } from "@/lib/prompt-bot/client";
+import { getSession, patchSession, readEnhanceStream, saveAnswer, saveFollowUp, scoreSession } from "@/lib/prompt-bot/client";
 import type { SessionView } from "@/lib/prompt-bot/sessions";
 
 export function Workspace({ initial }: { initial: SessionView }) {
@@ -17,6 +18,7 @@ export function Workspace({ initial }: { initial: SessionView }) {
     initialAnswers: initial.answers,
     initialRevision: initial.scoreRevision,
     saveAnswer: (questionId, patch, options) => saveAnswer(view.id, questionId, patch, options),
+    saveFollowUp: (questionId, followUpId, answer, options) => saveFollowUp(view.id, questionId, followUpId, answer, options),
     score: (revision) => scoreSession(view.id, revision),
   });
   const { activeId, answerRef, selectQuestion } = useActiveQuestion(initial.matrices[0]?.questions[0]?.id ?? null);
@@ -55,7 +57,7 @@ export function Workspace({ initial }: { initial: SessionView }) {
     if (
       gaps.length > 0 &&
       !window.confirm(
-        `${gaps.length} question${gaps.length === 1 ? " isn't" : "s aren't"} fully answered yet${unchecked ? " (some changes haven't been checked)" : ""}. For a sharper prompt, answer ${gaps.length === 1 ? "it" : "them"} on the left first. If you continue, the prompt fills the gaps with sensible assumptions the AI states as it works. Continue?`,
+        `${gaps.length} topic${gaps.length === 1 ? " isn't" : "s aren't"} complete yet${unchecked ? " (some changes haven't been checked)" : ""}. The prompt will use only what you've answered so far. For a fuller prompt, answer ${gaps.length === 1 ? "its" : "their"} quick questions first. Continue?`,
       )
     )
       return;
@@ -178,6 +180,7 @@ export function Workspace({ initial }: { initial: SessionView }) {
                 className="mt-2 min-h-24 bg-white/60 dark:bg-white/5"
               />
               <AnswerCheck key={active.id} state={matrix} questionId={active.id} question={active.text} />
+              <FollowUpQuestions state={matrix} questionId={active.id} />
             </div>
           )}
         </section>

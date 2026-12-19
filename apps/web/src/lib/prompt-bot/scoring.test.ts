@@ -49,6 +49,18 @@ describe("readiness", () => {
 describe("sanitizeScores", () => {
   const valid = new Set(["q1", "q2"]);
 
+  it("keeps the scorer's follow-ups, cleaned, only when it sent them", () => {
+    const [withFollowUps, without] = sanitizeScores(
+      [
+        { questionId: "q1", score: 1, reason: "Vague", followUps: [{ question: "Which calendar?", options: ["Google", "Outlook"] }, { question: "" }] },
+        { questionId: "q2", score: 3, reason: "Full" },
+      ],
+      valid,
+    );
+    expect(withFollowUps.followUps).toEqual([{ question: "Which calendar?", options: ["Google", "Outlook"] }]);
+    expect(without).not.toHaveProperty("followUps");
+  });
+
   it("drops unknown ids and malformed rows, clamps scores and trims reasons", () => {
     const result = sanitizeScores(
       [

@@ -758,6 +758,8 @@ model PromptBotAnswer {
   reason      String?
   notRelevant Boolean              @default(false) @map("not_relevant")
   scoredAt    DateTime?            @map("scored_at")
+  /// Follow-up questions the scorer asked for this topic, with the person's answers: FollowUp[] (lib/prompt-bot/follow-ups.ts).
+  followUps   Json                 @default("[]") @map("follow_ups")
   session     PromptBotSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   question    PromptMatrixQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
 
@@ -1005,18 +1007,18 @@ model SkillJobFile {
 /// A direct-to-S3 upload the browser has not finished: it becomes a SkillJobFile (same id) on complete,
 /// or is removed (and its analysis unit handed back) once it is abandoned.
 model SkillJobFileUpload {
-  id         String   @id
-  jobId      String   @map("job_id")
+  id         String           @id
+  jobId      String           @map("job_id")
   /// As chosen, for display only.
-  fileName   String   @map("file_name")
+  fileName   String           @map("file_name")
   /// The kind the file's name declares; the bytes must match it on complete.
   kind       SkillJobFileKind
   size       Int
-  storageKey String   @unique @map("storage_key")
-  questionId String?  @map("question_id")
+  storageKey String           @unique @map("storage_key")
+  questionId String?          @map("question_id")
   /// Also the day the analysis unit was spent, for the refund of an abandoned upload.
-  createdAt  DateTime @default(now()) @map("created_at")
-  job        SkillJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  createdAt  DateTime         @default(now()) @map("created_at")
+  job        SkillJob         @relation(fields: [jobId], references: [id], onDelete: Cascade)
 
   @@index([jobId])
   @@index([createdAt])

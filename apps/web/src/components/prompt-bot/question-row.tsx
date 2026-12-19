@@ -11,6 +11,8 @@ type Props = {
   score: number;
   reason: string | null;
   active: boolean;
+  /** Follow-up questions still waiting for an answer (Prompt Bot). */
+  openFollowUps?: number;
   onSelect(): void;
 };
 
@@ -32,7 +34,7 @@ function Tick({ ticked, label }: { ticked: boolean; label: string }) {
   );
 }
 
-export function QuestionRow({ index, text, lead, score, reason, active, onSelect }: Props) {
+export function QuestionRow({ index, text, lead, score, reason, active, openFollowUps = 0, onSelect }: Props) {
   const ticked = score >= 3;
   // A 3/3 note is collapsed to one faded line beside the bar (shown on hover or focus, full text in
   // its title) until the row is selected; other notes stay visible, clamped to two lines.
@@ -74,6 +76,11 @@ export function QuestionRow({ index, text, lead, score, reason, active, onSelect
           {!collapsed && reason && (
             <span data-collapsed="false" className={cn("mt-0.5 block text-xs leading-snug text-muted-foreground", !active && "line-clamp-2")}>
               {reason}
+            </span>
+          )}
+          {openFollowUps > 0 && (
+            <span className="mt-1 inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary dark:text-brand-400">
+              {openFollowUps} quick question{openFollowUps === 1 ? "" : "s"} to answer
             </span>
           )}
         </button>

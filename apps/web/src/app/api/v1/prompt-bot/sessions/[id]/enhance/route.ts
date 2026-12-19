@@ -9,6 +9,7 @@ import { consumeAiUsage } from "@/lib/ai/usage";
 import { aiErrorResponse } from "@/lib/prompt-bot/http";
 import { buildEnhanceMessage, INSTRUCTIONS_VERSION, type PromptQuestionContext } from "@/lib/prompt-bot/instructions";
 import { unansweredQuestionIds } from "@/lib/prompt-bot/scoring";
+import { withFollowUps } from "@/lib/prompt-bot/follow-ups";
 import { loadSessionView } from "@/lib/prompt-bot/sessions";
 
 export const maxDuration = 300;
@@ -32,7 +33,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const questions: PromptQuestionContext[] = view.matrices.flatMap((m) =>
     m.questions.map((q) => {
       const a = byId.get(q.id);
-      return { id: q.id, text: q.text, guidance: q.guidance, answer: a?.answer ?? "", score: a?.score ?? 0, notRelevant: a?.notRelevant ?? false };
+      return { id: q.id, text: q.text, guidance: q.guidance, answer: withFollowUps(a?.answer ?? "", a?.followUps), score: a?.score ?? 0, notRelevant: a?.notRelevant ?? false };
     }),
   );
   const gaps = unansweredQuestionIds(questions.map((q) => ({ questionId: q.id, score: q.score, notRelevant: q.notRelevant })));

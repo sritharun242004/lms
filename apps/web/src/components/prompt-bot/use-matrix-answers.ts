@@ -3,29 +3,40 @@ import * as React from "react";
 import { toast } from "sonner";
 import { debounce, type CallResult, type SaveOptions, type ScoreReply } from "@/lib/prompt-bot/client";
 import type { AnswerView } from "@/lib/prompt-bot/sessions";
+import { followUpAnswersKey, type FollowUp } from "@/lib/prompt-bot/follow-ups";
 
 export const SAVE_DELAY_MS = 600;
 
 export type AnswerPatch = Partial<Pick<AnswerView, "answer" | "notRelevant">>;
 export type CheckError = { code: string; message: string };
-/** What the scorer last saw of an answer. */
-type Checked = Pick<AnswerView, "answer" | "notRelevant">;
+/** What the scorer last saw of an answer, including its answered follow-ups. */
+type Checked = Pick<AnswerView, "answer" | "notRelevant"> & { followUps: string };
 
 export const emptyAnswer = (questionId: string): AnswerView => ({ questionId, answer: "", score: 0, reason: null, notRelevant: false });
 
 const snapshot = (answers: Record<string, AnswerView>): Record<string, Checked> =>
-  Object.fromEntries(Object.values(answers).map((a) => [a.questionId, { answer: a.answer, notRelevant: a.notRelevant }]));
+  Object.fromEntries(
+    Object.values(answers).map((a) => [a.questionId, { answer: a.answer, notRelevant: a.notRelevant, followUps: followUpAnswersKey(a.followUps) }]),
+  );
 
 /** A relevant answer whose text or relevance differs from what was last checked. */
 function differs(a: AnswerView, seen: Checked | undefined): boolean {
   if (a.notRelevant) return false;
-  return a.answer !== (seen?.answer ?? "") || (seen?.notRelevant ?? false);
+  return a.answer !== (seen?.answer ?? "") || (seen?.notRelevant ?? false) || followUpAnswersKey(a.followUps) !== (seen?.followUps ?? "");
+}
+
+/** The scorer's follow-ups, keeping any answer typed while the check was running. */
+function keepTyped(server: FollowUp[], local: FollowUp[] | undefined): FollowUp[] {
+  const typed = new Map((local ?? []).map((f) => [f.id, f.answer]));
+  return server.map((f) => (typed.has(f.id) && typed.get(f.id) !== f.answer ? { ...f, answer: typed.get(f.id) ?? f.answer } : f));
 }
 
 type Options = {
   initialAnswers: AnswerView[];
   initialRevision: number;
   saveAnswer(questionId: string, patch: AnswerPatch, options: SaveOptions): Promise<CallResult<unknown>>;
+  /** Saves an answer to one of a topic's follow-up questions (Prompt Bot only). */
+  saveFollowUp?(questionId: string, followUpId: string, answer: string, options: SaveOptions): Promise<CallResult<unknown>>;
   /** Null when there is nothing to score with (no AI key): edits still save, and checking is not offered. */
   score: ((revision: number) => Promise<CallResult<ScoreReply>>) | null;
 };
@@ -45,7 +56,7 @@ type Options = {
  * and, as keepalive requests, when the page is hidden or unloaded. While a save is pending or in
  * flight, closing or reloading the page asks for confirmation first.
  */
-export function useMatrixAnswers({ initialAnswers, initialRevision, saveAnswer, score }: Options) {
+export function useMatrixAnswers({ initialAnswers, initialRevision, saveAnswer, saveFollowUp, score }: Options) {
   const [answers, setAnswers] = React.useState<Record<string, AnswerView>>(() =>
     Object.fromEntries(initialAnswers.map((a) => [a.questionId, a])),
   );
@@ -55,10 +66,10 @@ export function useMatrixAnswers({ initialAnswers, initialRevision, saveAnswer, 
   /** Bumped by `markStale`; equal to `checkedMark` once a check has seen the change. */
   const [staleMark, setStaleMark] = React.useState(0);
   const [checkedMark, setCheckedMark] = React.useState(0);
-  const calls = React.useRef({ saveAnswer, score });
+  const calls = React.useRef({ saveAnswer, saveFollowUp, score });
   const latestAnswers = React.useRef(answers);
   React.useEffect(() => {
-    calls.current = { saveAnswer, score };
+    calls.current = { saveAnswer, saveFollowUp, score };
     latestAnswers.current = answers;
   });
   const stale = React.useRef(0);
@@ -153,7 +164,9 @@ export function useMatrixAnswers({ initialAnswers, initialRevision, saveAnswer, 
         const next = { ...prev };
         for (const a of result.data.answers) {
           const local = prev[a.questionId];
-          next[a.questionId] = local ? { ...local, score: a.score, reason: a.reason } : a;
+          next[a.questionId] = local
+            ? { ...local, score: a.score, reason: a.reason, ...(a.followUps ? { followUps: keepTyped(a.followUps, local.followUps) } : {}) }
+            : a;
         }
         return next;
       });
@@ -191,6 +204,24 @@ export function useMatrixAnswers({ initialAnswers, initialRevision, saveAnswer, 
 
   const answerFor = React.useCallback((id: string): AnswerView => answers[id] ?? emptyAnswer(id), [answers]);
 
+  const updateFollowUp = React.useCallback(
+    (questionId: string, followUpId: string, answer: string) => {
+      edited.current = true;
+      setAnswers((prev) => {
+        const current = prev[questionId] ?? emptyAnswer(questionId);
+        const followUps = (current.followUps ?? []).map((f) => (f.id === followUpId ? { ...f, answer } : f));
+        return { ...prev, [questionId]: { ...current, followUps } };
+      });
+      queueSave(`followup:${questionId}:${followUpId}`, async (options) => {
+        const save = calls.current.saveFollowUp;
+        if (!save) return;
+        const saved = await save(questionId, followUpId, answer, options);
+        if (!saved.ok) toast.error(saved.message);
+      });
+    },
+    [queueSave],
+  );
+
   const updateAnswer = React.useCallback(
     (questionId: string, patch: AnswerPatch) => {
       edited.current = true;
@@ -211,6 +242,7 @@ export function useMatrixAnswers({ initialAnswers, initialRevision, saveAnswer, 
     answers,
     answerFor,
     updateAnswer,
+    updateFollowUp,
     replaceAnswers,
     queueSave,
     flushSaves,

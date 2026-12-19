@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildEnhanceMessage, buildScoringText, ENHANCE_SYSTEM, INSTRUCTIONS_VERSION, type PromptQuestionContext } from "./instructions";
+import { buildEnhanceMessage, buildScoringText, ENHANCE_SYSTEM, FOLLOW_UP_RULE, INSTRUCTIONS_VERSION, type PromptQuestionContext } from "./instructions";
 
 const questions: PromptQuestionContext[] = [
   { id: "q1", text: "Why are we doing this?", guidance: "Reason", answer: "To win a client", score: 3, notRelevant: false },
@@ -66,19 +66,26 @@ describe("prompt bot instructions", () => {
     expect(out).toMatch(/"Please help us …"/);
   });
 
-  it("is ready to run: never re-asks the Design Think questions, covers gaps with stated assumptions", () => {
+  it("is ready to run: asks nothing again, reads follow-up answers, and leaves incomplete topics out", () => {
     expect(ENHANCE_SYSTEM).toMatch(/ready to run as-is/);
-    expect(ENHANCE_SYSTEM).toMatch(/never asks them those questions again/);
+    expect(ENHANCE_SYSTEM).toMatch(/follow-up questions on each topic, in our app, so the prompt never asks them anything again/);
+    expect(ENHANCE_SYSTEM).toMatch(/treat them as part of that answer/);
     expect(ENHANCE_SYSTEM).toMatch(/Never tell the AI to ask the person clarifying questions, to wait for answers, or to confirm a plan/);
     const it2 = rule("Iteration Request");
-    expect(it2).toMatch(/<gaps>/);
-    expect(it2).toMatch(/clearly stated working assumption/);
-    expect(it2).toMatch(/two or three options with their trade-offs/);
-    expect(it2).toMatch(/recommend one, and carry on/);
+    expect(it2).toMatch(/<gaps>[^.]*leave them out/);
+    expect(it2).toMatch(/Never fill them with invented details or working assumptions, and never ask about them/);
     expect(it2).toMatch(/start on the deliverable straight away without asking questions first/);
     expect(it2).toMatch(/Please begin with step 1 now\./);
+    expect(it2).not.toMatch(/assume …/);
     expect(it2).not.toMatch(/wait for the answers/);
-    expect(it2).not.toMatch(/first ask the user/);
+  });
+
+  it("asks the scorer for one or two concrete follow-ups per incomplete topic, never repeating what was said", () => {
+    expect(FOLLOW_UP_RULE).toMatch(/below 3/);
+    expect(FOLLOW_UP_RULE).toMatch(/one or two follow-up questions/);
+    expect(FOLLOW_UP_RULE).toMatch(/up to four likely short answers as options/);
+    expect(FOLLOW_UP_RULE).toMatch(/Never ask for something the person has already said/);
+    expect(FOLLOW_UP_RULE).toMatch(/scored 3, return an empty followUps list/);
   });
 
   it("puts examples in only when a template, sample or style was given", () => {
@@ -94,6 +101,6 @@ describe("prompt bot instructions", () => {
   });
 
   it("versions the instructions", () => {
-    expect(INSTRUCTIONS_VERSION).toBe("prompt-bot-v6");
+    expect(INSTRUCTIONS_VERSION).toBe("prompt-bot-v7");
   });
 });

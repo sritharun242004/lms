@@ -25,6 +25,17 @@ const mount = (state: MatrixAnswers) => {
 const button = () => screen.getByRole("button", { name: /: Why are we doing this\?$/ }) as HTMLButtonElement;
 
 describe("AnswerCheck", () => {
+  it("can check a topic answered only through its quick questions", () => {
+    const followUps = [{ id: "f1", question: "Which calendar?", options: [], answer: "Google" }];
+    mount(makeState({}, answer({ answer: "", followUps })));
+    expect(button().disabled).toBe(false);
+  });
+
+  it("stays disabled when neither the answer nor a quick question is answered", () => {
+    mount(makeState({}, answer({ answer: "", followUps: [{ id: "f1", question: "Which calendar?", options: [], answer: "" }] })));
+    expect(button().disabled).toBe(true);
+  });
+
   it("names the question, announces the shortcut and checks on click", () => {
     const state = mount(makeState());
     expect(button().getAttribute("aria-label")).toBe(`Check answer: ${QUESTION}`);

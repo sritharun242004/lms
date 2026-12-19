@@ -2,6 +2,8 @@
 import { prisma } from "@/lib/db/prisma";
 import { scoreAndApply, toAnswerView, type AnswerView } from "./score-run";
 import { readiness } from "./scoring";
+import { mergeFollowUps, parseFollowUps } from "./follow-ups";
+import { randomUUID } from "node:crypto";
 
 export type { AnswerView };
 
@@ -90,7 +92,9 @@ export async function loadSessionView(id: string, userId: string): Promise<Sessi
     basePrompt: session.basePrompt,
     scoreRevision: session.scoreRevision,
     matrices,
-    answers: session.answers.filter((a) => activeIds.has(a.questionId)).map(toAnswerView),
+    answers: session.answers
+      .filter((a) => activeIds.has(a.questionId))
+      .map((a) => toAnswerView({ ...a, followUps: parseFollowUps(a.followUps) })),
     latestEnhancement: latest ? { version: latest.version, content: latest.content, createdAt: latest.createdAt.toISOString() } : null,
   };
 }
@@ -100,7 +104,9 @@ export async function runScoring(sessionId: string, userId: string, revision: nu
   const view = await loadSessionView(sessionId, userId);
   if (!view) throw new Error("session not found");
   const questions = view.matrices.flatMap((m) => m.questions);
+  const stored = new Map(view.answers.map((a) => [a.questionId, a.followUps ?? []]));
   return scoreAndApply({
+    followUps: true,
     userId,
     revision,
     scoringBase: view.basePrompt,
@@ -113,7 +119,12 @@ export async function runScoring(sessionId: string, userId: string, revision: nu
       ...results.map((r) =>
         prisma.promptBotAnswer.update({
           where: { sessionId_questionId: { sessionId, questionId: r.questionId } },
-          data: { score: r.score, reason: r.reason, scoredAt },
+          data: {
+            score: r.score,
+            reason: r.reason,
+            scoredAt,
+            followUps: mergeFollowUps(stored.get(r.questionId) ?? [], r.followUps ?? [], r.score, randomUUID),
+          },
         }),
       ),
       prisma.promptBotSession.update({ where: { id: sessionId }, data: { scoreRevision: next } }),

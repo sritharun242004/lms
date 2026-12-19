@@ -14,7 +14,8 @@ function phaseOf(state: MatrixAnswers, questionId: string): Phase {
   const a = state.answerFor(questionId);
   if (!state.canCheck || a.notRelevant) return "hidden";
   if (state.checking) return "checking";
-  if (!a.answer.trim()) return "empty";
+  // Answering a topic's quick questions counts as answering it, even with the main box empty.
+  if (!a.answer.trim() && !(a.followUps ?? []).some((f) => f.answer.trim())) return "empty";
   return state.isChanged(questionId) || state.contextStale ? "ready" : "checked";
 }
 

@@ -3,20 +3,23 @@ import { scoreQuestions } from "@/lib/ai/claude";
 import { consumeAiUsage } from "@/lib/ai/usage";
 import { buildScoringText, type PromptQuestionContext } from "./instructions";
 import { shouldApplyRevision, type ScoreResult } from "./scoring";
+import { withFollowUps, type FollowUp } from "./follow-ups";
 
-export type AnswerView = { questionId: string; answer: string; score: number; reason: string | null; notRelevant: boolean };
+/** `followUps` exists only on Prompt Bot answers; the Skills Builder never asks follow-ups. */
+export type AnswerView = { questionId: string; answer: string; score: number; reason: string | null; notRelevant: boolean; followUps?: FollowUp[] };
 type QuestionRef = { id: string; text: string; guidance: string };
 
 export function toAnswerView(a: AnswerView): AnswerView {
-  return { questionId: a.questionId, answer: a.answer, score: a.score, reason: a.reason, notRelevant: a.notRelevant };
+  const view: AnswerView = { questionId: a.questionId, answer: a.answer, score: a.score, reason: a.reason, notRelevant: a.notRelevant };
+  return a.followUps ? { ...view, followUps: a.followUps } : view;
 }
 
-/** Pairs every active question with its stored answer (empty and unscored when there is none). */
+/** Pairs every active question with its stored answer (empty and unscored when there is none); answered follow-ups count as part of it. */
 export function buildQuestionContext(questions: QuestionRef[], answers: AnswerView[]): PromptQuestionContext[] {
   const byId = new Map(answers.map((a) => [a.questionId, a]));
   return questions.map((q) => {
     const a = byId.get(q.id);
-    return { id: q.id, text: q.text, guidance: q.guidance, answer: a?.answer ?? "", score: a?.score ?? 0, notRelevant: a?.notRelevant ?? false };
+    return { id: q.id, text: q.text, guidance: q.guidance, answer: withFollowUps(a?.answer ?? "", a?.followUps), score: a?.score ?? 0, notRelevant: a?.notRelevant ?? false };
   });
 }
 
@@ -37,13 +40,15 @@ export async function scoreAndApply(args: {
   applyOps: (results: ScoreResult[], scoredAt: Date, revision: number) => Prisma.PrismaPromise<unknown>[];
   transaction: (ops: Prisma.PrismaPromise<unknown>[]) => Promise<unknown>;
   reload: () => Promise<AnswerView[]>;
+  /** Ask follow-up questions for topics under 3/3 (Prompt Bot). */
+  followUps?: boolean;
 }) {
   await args.ensureRows();
   const context = buildQuestionContext(args.questions, args.answers);
   const relevantQuestions = context.filter((q) => !q.notRelevant);
 
   await consumeAiUsage(args.userId, "score");
-  const results = await scoreQuestions(buildScoringText(args.scoringBase, context), relevantQuestions);
+  const results = await scoreQuestions(buildScoringText(args.scoringBase, context), relevantQuestions, { followUps: args.followUps });
 
   const current = await args.readRevision();
   if (current === null || !shouldApplyRevision(args.revision, current)) {

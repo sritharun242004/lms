@@ -3,7 +3,7 @@ import { z } from "zod";
 import { BEST_MODEL, FAST_MODEL, AiNotConfiguredError, isAiConfigured } from "./config";
 import { AiBadRequestError, AiResponseError } from "./errors";
 import { sanitizeScores, type ScoreResult } from "@/lib/prompt-bot/scoring";
-import { ENHANCE_SYSTEM, SCORE_SYSTEM } from "@/lib/prompt-bot/instructions";
+import { ENHANCE_SYSTEM, FOLLOW_UP_RULE, SCORE_SYSTEM } from "@/lib/prompt-bot/instructions";
 import {
   ANALYSIS_TIMEOUT_MS,
   ENHANCE_TIMEOUT_MS,
@@ -77,16 +77,28 @@ async function structured<T>(args: {
 
 const Scores = z.object({ scores: z.array(z.unknown()) });
 
+const FOLLOW_UPS_SCHEMA = {
+  type: "array",
+  items: {
+    type: "object",
+    properties: { question: { type: "string" }, options: { type: "array", items: { type: "string" } } },
+    required: ["question", "options"],
+    additionalProperties: false,
+  },
+};
+
+/** With `followUps`, each topic under 3/3 also gets one or two follow-up questions (Prompt Bot only). */
 export async function scoreQuestions(
   text: string,
   questions: { id: string; text: string; guidance: string }[],
+  options: { followUps?: boolean } = {},
 ): Promise<ScoreResult[]> {
   if (!isAiConfigured()) throw new AiNotConfiguredError();
   if (questions.length === 0) return [];
   const list = questions.map((q) => `- id: ${q.id}\n  question: ${q.text}\n  guidance: ${q.guidance}`).join("\n");
   const result = await structured({
     model: FAST_MODEL,
-    system: SCORE_SYSTEM,
+    system: options.followUps ? `${SCORE_SYSTEM}\n\n${FOLLOW_UP_RULE}` : SCORE_SYSTEM,
     user: `Questions:\n${list}\n\nWhat the person wrote:\n<text>\n${text}\n</text>`,
     schema: {
       type: "object",
@@ -95,8 +107,13 @@ export async function scoreQuestions(
           type: "array",
           items: {
             type: "object",
-            properties: { questionId: { type: "string" }, score: { type: "integer" }, reason: { type: "string" } },
-            required: ["questionId", "score", "reason"],
+            properties: {
+              questionId: { type: "string" },
+              score: { type: "integer" },
+              reason: { type: "string" },
+              ...(options.followUps ? { followUps: FOLLOW_UPS_SCHEMA } : {}),
+            },
+            required: options.followUps ? ["questionId", "score", "reason", "followUps"] : ["questionId", "score", "reason"],
             additionalProperties: false,
           },
         },
@@ -105,7 +122,7 @@ export async function scoreQuestions(
       additionalProperties: false,
     },
     parse: Scores,
-    maxTokens: Math.max(2000, 90 * questions.length),
+    maxTokens: options.followUps ? Math.max(4000, 400 * questions.length) : Math.max(2000, 90 * questions.length),
   });
   return sanitizeScores(result.scores, new Set(questions.map((q) => q.id)));
 }

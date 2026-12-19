@@ -4,6 +4,7 @@ import { Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { readiness } from "@/lib/prompt-bot/scoring";
 import { QuestionRow } from "./question-row";
+import { openFollowUpCount } from "@/lib/prompt-bot/follow-ups";
 import { ReadinessMeter } from "./readiness-meter";
 import type { MatrixAnswers } from "./use-matrix-answers";
 
@@ -145,6 +146,7 @@ export function MatrixPanel({ heading, subheading, headingLevel = "h1", groups, 
                     score={a.score}
                     reason={a.reason}
                     active={q.id === activeId}
+                    openFollowUps={openFollowUpCount(a.followUps)}
                     onSelect={() => onSelect(q.id)}
                   />
                 );

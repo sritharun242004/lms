@@ -1,7 +1,9 @@
+import { sanitizeGeneratedFollowUps, type GeneratedFollowUp } from "./follow-ups";
+
 export const MAX_SCORE = 3;
 const REASON_LIMIT = 160;
 
-export type ScoreResult = { questionId: string; score: number; reason: string };
+export type ScoreResult = { questionId: string; score: number; reason: string; followUps?: GeneratedFollowUp[] };
 type Scored = { score: number; notRelevant: boolean };
 
 export function clampScore(value: unknown): number {
@@ -30,13 +32,14 @@ export function sanitizeScores(results: unknown[], validIds: ReadonlySet<string>
   const clean: ScoreResult[] = [];
   for (const row of results) {
     if (!row || typeof row !== "object") continue;
-    const { questionId, score, reason } = row as Record<string, unknown>;
+    const { questionId, score, reason, followUps } = row as Record<string, unknown>;
     if (typeof questionId !== "string" || !validIds.has(questionId) || seen.has(questionId)) continue;
     seen.add(questionId);
     clean.push({
       questionId,
       score: clampScore(score),
       reason: (typeof reason === "string" ? reason.trim() : "").slice(0, REASON_LIMIT),
+      ...(followUps !== undefined ? { followUps: sanitizeGeneratedFollowUps(followUps) } : {}),
     });
   }
   return clean;
