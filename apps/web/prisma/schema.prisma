@@ -744,6 +744,7 @@ model PromptBotSession {
   taskMatrix    PromptMatrix?          @relation(fields: [taskMatrixId], references: [id], onDelete: SetNull)
   answers       PromptBotAnswer[]
   enhancements  PromptBotEnhancement[]
+  skillJob      SkillJob?
 
   @@index([userId, updatedAt])
   @@map("prompt_bot_sessions")
@@ -933,6 +934,9 @@ model SkillJob {
   pluginValidationErrors    String[]             @default([]) @map("plugin_validation_errors")
   pluginGenerationStartedAt DateTime?            @map("plugin_generation_started_at")
   pluginLatestVersion       Int                  @default(0) @map("plugin_latest_version")
+  /// The Prompt Bot prompt this task was built from ("Build a skill from this prompt"); one task per prompt.
+  sourceSessionId           String?              @unique @map("source_session_id")
+  sourceSession             PromptBotSession?    @relation(fields: [sourceSessionId], references: [id], onDelete: SetNull)
   pluginVersions            SkillPluginVersion[]
   createdAt                 DateTime             @default(now()) @map("created_at")
   updatedAt                 DateTime             @updatedAt @map("updated_at")

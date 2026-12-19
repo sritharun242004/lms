@@ -1,0 +1,118 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { sessionFind, jobCreate, jobFind, enhanceTaskBrief, consumeAiUsage, isAiConfigured } = vi.hoisted(() => ({
+  sessionFind: vi.fn(),
+  jobCreate: vi.fn(),
+  jobFind: vi.fn(),
+  enhanceTaskBrief: vi.fn(),
+  consumeAiUsage: vi.fn(),
+  isAiConfigured: vi.fn(() => true),
+}));
+vi.mock("@/lib/db/prisma", () => ({
+  prisma: { promptBotSession: { findFirst: sessionFind }, skillJob: { create: jobCreate, findFirst: jobFind } },
+}));
+vi.mock("@/lib/ai/claude", () => ({ enhanceTaskBrief }));
+vi.mock("@/lib/ai/usage", () => ({ consumeAiUsage }));
+vi.mock("@/lib/ai/config", () => ({ isAiConfigured }));
+
+import { composePromptContext, startSkillFromPrompt } from "./skill-from-prompt";
+import type { SessionView } from "./sessions";
+
+const view: SessionView = {
+  id: "s1",
+  title: "Calendar assistant",
+  basePrompt: "I want an AI to manage my calendar.",
+  scoreRevision: 1,
+  latestEnhancement: { version: 1, content: "## Persona\n…", createdAt: "2026-12-19T00:00:00.000Z" },
+  matrices: [
+    {
+      id: "m1",
+      slug: "core",
+      name: "Design Think",
+      kind: "CORE",
+      questions: [
+        { id: "q1", text: "Why are we doing this?", guidance: "", order: 1 },
+        { id: "q2", text: "What is needed to do this?", guidance: "", order: 4 },
+        { id: "q3", text: "Who is the target audience?", guidance: "", order: 3 },
+        { id: "q4", text: "Where will it be published?", guidance: "", order: 9 },
+      ],
+    },
+  ],
+  answers: [
+    { questionId: "q1", answer: "I miss two client meetings a month.", score: 3, reason: null, notRelevant: false },
+    {
+      questionId: "q2",
+      answer: "",
+      score: 2,
+      reason: null,
+      notRelevant: false,
+      followUps: [
+        { id: "f1", question: "Which calendar do you use?", options: ["Google"], answer: "Google Calendar" },
+        { id: "f2", question: "Admin access?", options: [], answer: "" },
+      ],
+    },
+    { questionId: "q3", answer: "", score: 0, reason: null, notRelevant: false },
+    { questionId: "q4", answer: "Somewhere", score: 0, reason: null, notRelevant: true },
+  ],
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  isAiConfigured.mockReturnValue(true);
+});
+
+describe("composePromptContext", () => {
+  it("keeps the prompt and every answered topic with its quick answers, and skips empty or not-relevant ones", () => {
+    const text = composePromptContext(view);
+    expect(text.startsWith("I want an AI to manage my calendar.")).toBe(true);
+    expect(text).toContain("**Why are we doing this?**\nI miss two client meetings a month.");
+    expect(text).toContain("**What is needed to do this?**\nWhich calendar do you use? Google Calendar");
+    expect(text).not.toContain("Admin access?");
+    expect(text).not.toContain("Who is the target audience?");
+    expect(text).not.toContain("Where will it be published?");
+  });
+});
+
+describe("startSkillFromPrompt", () => {
+  it("creates a linked task whose brief is written from the prompt's context", async () => {
+    sessionFind.mockResolvedValue({ id: "s1", skillJob: null });
+    enhanceTaskBrief.mockResolvedValue("## Purpose\nI keep my calendar under control.");
+    jobCreate.mockResolvedValue({ id: "j1" });
+
+    await expect(startSkillFromPrompt(view, "u1")).resolves.toEqual({ jobId: "j1", created: true });
+    expect(consumeAiUsage).toHaveBeenCalledWith("u1", "skill_enhance");
+    expect(enhanceTaskBrief.mock.calls[0][0]).toContain("Which calendar do you use? Google Calendar");
+    expect(jobCreate).toHaveBeenCalledWith({
+      data: { userId: "u1", title: "Calendar assistant", description: "## Purpose\nI keep my calendar under control.", sourceSessionId: "s1" },
+      select: { id: true },
+    });
+  });
+
+  it("reopens the existing task instead of making a second one", async () => {
+    sessionFind.mockResolvedValue({ id: "s1", skillJob: { id: "j9" } });
+    await expect(startSkillFromPrompt(view, "u1")).resolves.toEqual({ jobId: "j9", created: false });
+    expect(jobCreate).not.toHaveBeenCalled();
+    expect(enhanceTaskBrief).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the plain context when the brief writer fails, so the flow never blocks", async () => {
+    sessionFind.mockResolvedValue({ id: "s1", skillJob: null });
+    enhanceTaskBrief.mockRejectedValue(new Error("down"));
+    jobCreate.mockResolvedValue({ id: "j2" });
+    await startSkillFromPrompt(view, "u1");
+    expect(jobCreate.mock.calls[0][0].data.description).toBe(composePromptContext(view));
+  });
+
+  it("opens the task another click created at the same moment", async () => {
+    sessionFind.mockResolvedValue({ id: "s1", skillJob: null });
+    enhanceTaskBrief.mockResolvedValue("brief");
+    jobCreate.mockRejectedValue(new Error("Unique constraint failed"));
+    jobFind.mockResolvedValue({ id: "j3" });
+    await expect(startSkillFromPrompt(view, "u1")).resolves.toEqual({ jobId: "j3", created: false });
+  });
+
+  it("refuses a prompt that isn't the caller's", async () => {
+    sessionFind.mockResolvedValue(null);
+    await expect(startSkillFromPrompt(view, "u2")).resolves.toBeNull();
+  });
+});

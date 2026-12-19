@@ -1,0 +1,79 @@
+import { prisma } from "@/lib/db/prisma";
+import { enhanceTaskBrief } from "@/lib/ai/claude";
+import { isAiConfigured } from "@/lib/ai/config";
+import { consumeAiUsage } from "@/lib/ai/usage";
+import { buildEnhanceTaskMessage } from "@/lib/skills/jobs/instructions";
+import { JOB_LIMITS } from "@/lib/skills/limits";
+import { withFollowUps } from "./follow-ups";
+import type { SessionView } from "./sessions";
+
+/**
+ * "Build a skill from this prompt": a Prompt Bot prompt becomes a Skills Builder task without the person
+ * typing anything again. The task's brief is written from the prompt, every Design Think answer and every
+ * answered quick question, so the Skills Builder question writer (told never to ask what the brief already
+ * answers) asks only what is still missing for a reusable skill: templates, examples, brand files,
+ * standing rules and what changes each run.
+ */
+
+type ContextSource = Pick<SessionView, "title" | "basePrompt" | "matrices" | "answers">;
+
+/** Everything the person told Prompt Bot, as plain Markdown: their prompt, then each answered topic. */
+export function composePromptContext(session: ContextSource): string {
+  const byId = new Map(session.answers.map((a) => [a.questionId, a]));
+  const topics = session.matrices
+    .flatMap((m) => m.questions)
+    .map((q) => {
+      const a = byId.get(q.id);
+      if (!a || a.notRelevant) return null;
+      const text = withFollowUps(a.answer, a.followUps);
+      return text ? `**${q.text}**\n${text}` : null;
+    })
+    .filter((t): t is string => t !== null);
+  const parts = [session.basePrompt.trim()];
+  if (topics.length) parts.push(`## What I told Prompt Bot about it\n\n${topics.join("\n\n")}`);
+  return parts.join("\n\n").slice(0, JOB_LIMITS.descriptionChars);
+}
+
+/**
+ * The brief for the new task: the context rewritten by the Skills Builder brief writer (the 9 standard
+ * sections) when AI is available, or the plain context when it is not or the call fails, so the flow
+ * never blocks on it.
+ */
+export async function writeSkillBrief(userId: string, title: string, context: string): Promise<{ brief: string; written: boolean }> {
+  if (!isAiConfigured()) return { brief: context, written: false };
+  try {
+    await consumeAiUsage(userId, "skill_enhance");
+    const brief = await enhanceTaskBrief(buildEnhanceTaskMessage({ title, description: context }));
+    return { brief, written: true };
+  } catch {
+    return { brief: context, written: false };
+  }
+}
+
+/** Opens the prompt's skill task, creating it the first time. Null when the prompt isn't the caller's. */
+export async function startSkillFromPrompt(
+  view: SessionView,
+  userId: string,
+): Promise<{ jobId: string; created: boolean } | null> {
+  const owned = await prisma.promptBotSession.findFirst({
+    where: { id: view.id, userId },
+    select: { id: true, skillJob: { select: { id: true } } },
+  });
+  if (!owned) return null;
+  if (owned.skillJob) return { jobId: owned.skillJob.id, created: false };
+
+  const title = view.title.slice(0, JOB_LIMITS.titleChars);
+  const { brief } = await writeSkillBrief(userId, title, composePromptContext(view));
+  try {
+    const job = await prisma.skillJob.create({
+      data: { userId, title, description: brief, sourceSessionId: view.id },
+      select: { id: true },
+    });
+    return { jobId: job.id, created: true };
+  } catch (error) {
+    // Two clicks at once: the unique link means the other request created it; open that one.
+    const existing = await prisma.skillJob.findFirst({ where: { sourceSessionId: view.id, userId }, select: { id: true } });
+    if (existing) return { jobId: existing.id, created: false };
+    throw error;
+  }
+}
