@@ -937,6 +937,8 @@ model SkillJob {
   /// The Prompt Bot prompt this task was built from ("Build a skill from this prompt"); one task per prompt.
   sourceSessionId           String?              @unique @map("source_session_id")
   sourceSession             PromptBotSession?    @relation(fields: [sourceSessionId], references: [id], onDelete: SetNull)
+  /// sha256 of the prompt context the brief was last written from; differs once the prompt changes.
+  sourceContextHash         String?              @map("source_context_hash")
   pluginVersions            SkillPluginVersion[]
   createdAt                 DateTime             @default(now()) @map("created_at")
   updatedAt                 DateTime             @updatedAt @map("updated_at")

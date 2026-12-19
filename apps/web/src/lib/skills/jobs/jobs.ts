@@ -180,6 +180,7 @@ export async function loadJobView(jobId: string, userId: string, now = new Date(
     answers: fixed.map(toQuestionAnswer),
     files: job.files.map((f) => toFileView(f, now)),
     company: job.company,
+    sourceSessionId: job.sourceSessionId,
     plugin: toPluginView(job, now),
     skills: mainFirst(job.skills).map((s) => toSkillView(s, now)),
   };

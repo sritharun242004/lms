@@ -149,6 +149,8 @@ export type JobView = {
   files: JobFileView[];
   /** <= 80; "" = none. */
   company: string;
+  /** The Prompt Bot prompt this task was built from ("Build a skill from this prompt"), or null. */
+  sourceSessionId?: string | null;
   plugin: PluginView;
   /** Main first, then sub-skills in workflow order. */
   skills: JobSkillView[];

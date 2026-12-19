@@ -403,6 +403,15 @@ function Workspace({ initial, aiConfigured, isAdmin, embedded }: Props) {
 
       {!aiConfigured && <NotConfigured isAdmin={isAdmin} />}
 
+      {!embedded && job.sourceSessionId && (
+        <p className="rounded-xl bg-primary/5 px-3 py-2 text-sm text-muted-foreground">
+          Built from one of your Prompt Bot prompts.{" "}
+          <Link href={`/prompt-bot/${job.sourceSessionId}#skill`} className="font-medium text-primary underline underline-offset-2 hover:no-underline dark:text-brand-400">
+            Open it with your prompt
+          </Link>
+        </p>
+      )}
+
       {!embedded && <nav aria-label="Steps">
         <ol className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           {JOB_STEPS.map((s, i) => {

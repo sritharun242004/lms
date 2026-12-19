@@ -45,7 +45,13 @@ export default async function SkillsBuilderPage({ searchParams }: { searchParams
       where: { userId: user.id },
       orderBy: { updatedAt: "desc" },
       take: size + 1,
-      select: { id: true, title: true, updatedAt: true, _count: { select: { skills: true, files: { where: { deletedAt: null } } } } },
+      select: {
+        id: true,
+        title: true,
+        updatedAt: true,
+        sourceSessionId: true,
+        _count: { select: { skills: true, files: { where: { deletedAt: null } } } },
+      },
     }),
     prisma.skillPack.findMany({
       where: { userId: user.id },
@@ -80,10 +86,12 @@ export default async function SkillsBuilderPage({ searchParams }: { searchParams
           <ul className="mt-3 divide-y divide-border/60">
             {jobs.rows.map((job) => (
               <li key={job.id}>
-                <Link href={`/prompt-bot/skills/${job.id}`} className={ROW}>
+                {/* A task built from a prompt opens with its prompt, as steps 2–3 there. */}
+                <Link href={job.sourceSessionId ? `/prompt-bot/${job.sourceSessionId}#skill` : `/prompt-bot/skills/${job.id}`} className={ROW}>
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{job.title}</span>
                     <span className="block text-xs tabular-nums text-muted-foreground">
+                      {job.sourceSessionId && <span className="font-medium text-primary dark:text-brand-400">From prompt · </span>}
                       {plural(job._count.skills, "skill")} · {plural(job._count.files, "file")}
                     </span>
                   </span>

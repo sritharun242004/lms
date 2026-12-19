@@ -1,10 +1,11 @@
 "use client";
 import * as React from "react";
-import { Check } from "lucide-react";
+import { Check, Loader2, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { JobWorkspace } from "../skills/[jobId]/job-workspace";
-import { getJob } from "@/lib/skills/jobs/client";
-import { startSkillJob } from "@/lib/prompt-bot/client";
+import { generateQuestions, getJob } from "@/lib/skills/jobs/client";
+import { refreshSkillJobBrief, startSkillJob } from "@/lib/prompt-bot/client";
 import type { JobView } from "@/lib/skills/jobs/types";
 import type { SessionView } from "@/lib/prompt-bot/sessions";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,8 @@ export function stepFromSessionHash(hash: string, hasSkill: boolean): SessionSte
 type Props = {
   initial: SessionView;
   initialJob: JobView | null;
+  /** The prompt has changed since the skill's brief was written from it. */
+  promptChanged?: boolean;
   aiConfigured: boolean;
   isAdmin: boolean;
   maxFileBytes: number;
@@ -36,10 +39,14 @@ type Props = {
  * the Skills Builder's questions, files, skills and download for the skill made from it. Both stay
  * mounted, so switching steps never loses typing. The step lives in the URL hash.
  */
-export function SessionSteps({ initial, initialJob, aiConfigured, isAdmin, maxFileBytes }: Props) {
+export function SessionSteps({ initial, initialJob, promptChanged = false, aiConfigured, isAdmin, maxFileBytes }: Props) {
   const [job, setJob] = React.useState<JobView | null>(initialJob);
   const [step, setStep] = React.useState<SessionStep>("prompt");
   const [building, setBuilding] = React.useState(false);
+  const [changed, setChanged] = React.useState(promptChanged);
+  const [refreshing, setRefreshing] = React.useState(false);
+  /** Bumped after the brief is rewritten, so the skill steps reload with the new brief and questions. */
+  const [jobKey, setJobKey] = React.useState(0);
   const hasSkill = job !== null;
 
   React.useEffect(() => {
@@ -67,6 +74,24 @@ export function SessionSteps({ initial, initialJob, aiConfigured, isAdmin, maxFi
       go("skill");
     } finally {
       setBuilding(false);
+    }
+  }
+
+  async function refreshBrief() {
+    setRefreshing(true);
+    try {
+      const refreshed = await refreshSkillJobBrief(initial.id);
+      if (!refreshed.ok) return void toast.error(refreshed.message);
+      // Answers to questions that still apply are kept when the questions are rewritten.
+      const rewritten = await generateQuestions(refreshed.data.jobId);
+      const loaded = rewritten.ok ? rewritten : await getJob(refreshed.data.jobId);
+      if (!loaded.ok) return void toast.error(loaded.message);
+      setJob(loaded.data);
+      setJobKey((k) => k + 1);
+      setChanged(false);
+      toast.success("Skill brief and questions updated from your prompt.");
+    } finally {
+      setRefreshing(false);
     }
   }
 
@@ -112,9 +137,21 @@ export function SessionSteps({ initial, initialJob, aiConfigured, isAdmin, maxFi
       <div hidden={step !== "prompt"}>
         <Workspace initial={initial} skill={{ hasSkill, building, onBuild: () => void buildSkill() }} />
       </div>
+      {job && changed && step !== "prompt" && (
+        <div role="status" className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 rounded-2xl bg-warning/10 px-4 py-3 text-sm">
+          <p className="min-w-0 flex-1 basis-72">
+            Your prompt has changed since this skill was started. Update the brief so the skill matches it. Your answers and files are kept.
+          </p>
+          <Button size="sm" variant="outline" onClick={() => void refreshBrief()} disabled={refreshing} aria-busy={refreshing || undefined}>
+            {refreshing ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />}
+            {refreshing ? "Updating…" : "Update the skill brief"}
+          </Button>
+        </div>
+      )}
       {job && (
         <div hidden={step === "prompt"}>
           <JobWorkspace
+            key={jobKey}
             initial={job}
             aiConfigured={aiConfigured}
             isAdmin={isAdmin}

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { sessionFind, jobCreate, jobFind, enhanceTaskBrief, consumeAiUsage, isAiConfigured } = vi.hoisted(() => ({
+const { sessionFind, jobCreate, jobFind, jobUpdate, enhanceTaskBrief, consumeAiUsage, isAiConfigured } = vi.hoisted(() => ({
+  jobUpdate: vi.fn(),
   sessionFind: vi.fn(),
   jobCreate: vi.fn(),
   jobFind: vi.fn(),
@@ -9,13 +10,13 @@ const { sessionFind, jobCreate, jobFind, enhanceTaskBrief, consumeAiUsage, isAiC
   isAiConfigured: vi.fn(() => true),
 }));
 vi.mock("@/lib/db/prisma", () => ({
-  prisma: { promptBotSession: { findFirst: sessionFind }, skillJob: { create: jobCreate, findFirst: jobFind } },
+  prisma: { promptBotSession: { findFirst: sessionFind }, skillJob: { create: jobCreate, findFirst: jobFind, update: jobUpdate } },
 }));
 vi.mock("@/lib/ai/claude", () => ({ enhanceTaskBrief }));
 vi.mock("@/lib/ai/usage", () => ({ consumeAiUsage }));
 vi.mock("@/lib/ai/config", () => ({ isAiConfigured }));
 
-import { composePromptContext, startSkillFromPrompt } from "./skill-from-prompt";
+import { composePromptContext, contextHash, refreshSkillBrief, startSkillFromPrompt } from "./skill-from-prompt";
 import type { SessionView } from "./sessions";
 
 const view: SessionView = {
@@ -83,7 +84,13 @@ describe("startSkillFromPrompt", () => {
     expect(consumeAiUsage).toHaveBeenCalledWith("u1", "skill_enhance");
     expect(enhanceTaskBrief.mock.calls[0][0]).toContain("Which calendar do you use? Google Calendar");
     expect(jobCreate).toHaveBeenCalledWith({
-      data: { userId: "u1", title: "Calendar assistant", description: "## Purpose\nI keep my calendar under control.", sourceSessionId: "s1" },
+      data: {
+        userId: "u1",
+        title: "Calendar assistant",
+        description: "## Purpose\nI keep my calendar under control.",
+        sourceSessionId: "s1",
+        sourceContextHash: contextHash(composePromptContext(view)),
+      },
       select: { id: true },
     });
   });
@@ -114,5 +121,23 @@ describe("startSkillFromPrompt", () => {
   it("refuses a prompt that isn't the caller's", async () => {
     sessionFind.mockResolvedValue(null);
     await expect(startSkillFromPrompt(view, "u2")).resolves.toBeNull();
+  });
+});
+
+describe("refreshSkillBrief", () => {
+  it("rewrites the brief from the prompt as it is now and records what it was written from", async () => {
+    jobFind.mockResolvedValue({ id: "j1", title: "Calendar assistant" });
+    enhanceTaskBrief.mockResolvedValue("## Purpose\nUpdated.");
+    await expect(refreshSkillBrief(view, "u1")).resolves.toEqual({ jobId: "j1" });
+    expect(jobUpdate).toHaveBeenCalledWith({
+      where: { id: "j1" },
+      data: { description: "## Purpose\nUpdated.", sourceContextHash: contextHash(composePromptContext(view)) },
+    });
+  });
+
+  it("does nothing when the prompt has no skill", async () => {
+    jobFind.mockResolvedValue(null);
+    await expect(refreshSkillBrief(view, "u1")).resolves.toBeNull();
+    expect(jobUpdate).not.toHaveBeenCalled();
   });
 });

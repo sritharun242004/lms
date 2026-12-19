@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db/prisma";
 import { enhanceTaskBrief } from "@/lib/ai/claude";
 import { isAiConfigured } from "@/lib/ai/config";
@@ -34,6 +35,9 @@ export function composePromptContext(session: ContextSource): string {
   return parts.join("\n\n").slice(0, JOB_LIMITS.descriptionChars);
 }
 
+/** Fingerprint of the context a brief was written from; a different value means the prompt changed since. */
+export const contextHash = (context: string) => createHash("sha256").update(context).digest("hex");
+
 /**
  * The brief for the new task: the context rewritten by the Skills Builder brief writer (the 9 standard
  * sections) when AI is available, or the plain context when it is not or the call fails, so the flow
@@ -63,10 +67,11 @@ export async function startSkillFromPrompt(
   if (owned.skillJob) return { jobId: owned.skillJob.id, created: false };
 
   const title = view.title.slice(0, JOB_LIMITS.titleChars);
-  const { brief } = await writeSkillBrief(userId, title, composePromptContext(view));
+  const context = composePromptContext(view);
+  const { brief } = await writeSkillBrief(userId, title, context);
   try {
     const job = await prisma.skillJob.create({
-      data: { userId, title, description: brief, sourceSessionId: view.id },
+      data: { userId, title, description: brief, sourceSessionId: view.id, sourceContextHash: contextHash(context) },
       select: { id: true },
     });
     return { jobId: job.id, created: true };
@@ -76,4 +81,18 @@ export async function startSkillFromPrompt(
     if (existing) return { jobId: existing.id, created: false };
     throw error;
   }
+}
+
+/**
+ * "Update the skill brief" after the prompt changed: rewrites the brief from the prompt as it is now. The
+ * task's answers, files and skills are kept; the caller rewrites the questions next. Null when there is no
+ * skill for this prompt.
+ */
+export async function refreshSkillBrief(view: SessionView, userId: string): Promise<{ jobId: string } | null> {
+  const job = await prisma.skillJob.findFirst({ where: { sourceSessionId: view.id, userId }, select: { id: true, title: true } });
+  if (!job) return null;
+  const context = composePromptContext(view);
+  const { brief } = await writeSkillBrief(userId, job.title, context);
+  await prisma.skillJob.update({ where: { id: job.id }, data: { description: brief, sourceContextHash: contextHash(context) } });
+  return { jobId: job.id };
 }
