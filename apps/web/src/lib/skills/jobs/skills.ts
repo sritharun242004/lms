@@ -35,6 +35,17 @@ function rethrowDuplicate(error: unknown, name: string): never {
  * that replaces every skill without legacy versions with 1 MAIN + 2–4 SUB. Rows with versions stay; a kept MAIN stays MAIN.
  */
 export async function suggestForJob(jobId: string, userId: string, now = new Date()): Promise<JobView> {
+  await planSkills(jobId, userId, now);
+  const view = await loadJobView(jobId, userId, now);
+  if (!view) throw new JobNotFoundError();
+  return view;
+}
+
+/**
+ * The work behind Suggest. `forBuild` is the one-click build, which already holds the plugin's generation
+ * claim: it skips the "already generating" check that would otherwise refuse it.
+ */
+export async function planSkills(jobId: string, userId: string, now = new Date(), options: { forBuild?: boolean } = {}): Promise<void> {
   const job = await prisma.skillJob.findFirst({
     where: { id: jobId, userId },
     select: {
@@ -53,7 +64,8 @@ export async function suggestForJob(jobId: string, userId: string, now = new Dat
   });
   if (!job) throw new JobNotFoundError();
   if (!job.description.trim()) throw new EmptyDescriptionError();
-  if (isGenerating(job.pluginStatus, job.pluginGenerationStartedAt, now) || job.skills.some((s) => isGenerating(s.status, s.generationStartedAt, now))) {
+  const pluginBusy = !options.forBuild && isGenerating(job.pluginStatus, job.pluginGenerationStartedAt, now);
+  if (pluginBusy || job.skills.some((s) => isGenerating(s.status, s.generationStartedAt, now))) {
     throw new AlreadyGeneratingError();
   }
   const files = await activeFiles(jobId);
@@ -108,9 +120,6 @@ export async function suggestForJob(jobId: string, userId: string, now = new Dat
     // A second Suggest or an Add skill won the unique [jobId, name] index between our read and this write.
     rethrowDuplicate(error, rows[0]?.name ?? "this skill");
   }
-  const view = await loadJobView(jobId, userId, now);
-  if (!view) throw new JobNotFoundError();
-  return view;
 }
 
 export async function loadSkillView(jobId: string, skillId: string, userId: string): Promise<JobSkillView | null> {
