@@ -63,7 +63,8 @@ describe("prompt bot instructions", () => {
     const out = rule("Output Expectations");
     expect(out).toMatch(/format/);
     expect(out).toMatch(/tone and style/);
-    expect(out).toMatch(/"Please help us …"/);
+    expect(out).toMatch(/stating the deliverable directly/);
+    expect(out).toMatch(/never as a request/);
   });
 
   it("is ready to run: asks nothing again, reads follow-up answers, and leaves incomplete topics out", () => {
@@ -76,7 +77,7 @@ describe("prompt bot instructions", () => {
     expect(it2).toMatch(/Never fill it with invented details or working assumptions, and never ask about it/);
     expect(ENHANCE_SYSTEM).not.toMatch(/each assumption/);
     expect(it2).toMatch(/start on the deliverable straight away without asking questions first/);
-    expect(it2).toMatch(/Please begin with step 1 now\./);
+    expect(it2).toMatch(/"Begin with step 1\."/);
     expect(it2).not.toMatch(/assume …/);
     expect(it2).not.toMatch(/wait for the answers/);
   });
@@ -101,7 +102,15 @@ describe("prompt bot instructions", () => {
     expect(plan).not.toMatch(/confirm it with the user/);
   });
 
+  it("writes direct instructions: no 'please' and no repeated request phrases anywhere", () => {
+    expect(ENHANCE_SYSTEM).toMatch(/Never use "please"/);
+    expect(ENHANCE_SYSTEM).toMatch(/"help me", "help us", "I would like you to", "could you", "can you" or "I want you to"/);
+    expect(ENHANCE_SYSTEM).toMatch(/say what is needed once/);
+    // The instructions' own examples never model a request.
+    expect(ENHANCE_SYSTEM).not.toMatch(/\("Please/);
+  });
+
   it("versions the instructions", () => {
-    expect(INSTRUCTIONS_VERSION).toBe("prompt-bot-v8");
+    expect(INSTRUCTIONS_VERSION).toBe("prompt-bot-v9");
   });
 });
