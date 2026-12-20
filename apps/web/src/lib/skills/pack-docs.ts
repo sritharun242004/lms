@@ -104,3 +104,33 @@ export function renderPluginReadme(input: PluginReadmeInput): string {
       : []),
   ].join("\n");
 }
+
+/**
+ * The ChatGPT package's README: plain text, the setup in numbered steps. Workspace agents need ChatGPT
+ * Business, Enterprise or Edu with agent building allowed by an admin (help.openai.com 20001143, Dec 2026).
+ */
+export function renderChatGptReadme(setup: { name: string; description: string }, skills: string[], files: string[]): string {
+  const lines = [
+    setup.name,
+    "=".repeat(Math.min(setup.name.length, 60)),
+    setup.description,
+    "",
+    "Set up your ChatGPT agent",
+    "",
+    "You need ChatGPT Business, Enterprise or Edu, with agent building turned on by your workspace admin.",
+    "",
+    "1. In ChatGPT, open Agents and choose Create.",
+    "2. Paste everything in 1-paste-into-agent-builder.txt into the builder chat and send it. ChatGPT drafts the agent.",
+    "3. Open the agent's settings. Replace the Instructions with 2-instructions.txt, and set the name, description",
+    "   and conversation starters from 3-name-description-starters.txt.",
+    `4. Under Skills, choose Add skill, then Upload, once for each zip in the skills folder (${skills.length}): ${skills.join(", ")}.`,
+    files.length
+      ? `5. Under Files, upload everything in the files folder (${files.length}): ${files.join(", ")}.`
+      : "5. No files to upload for this agent.",
+    "6. Try it with one of the conversation starters, then share it with your team.",
+    "",
+    "The skills also work as-is in other tools that read Agent Skills (a folder with SKILL.md).",
+    "",
+  ];
+  return lines.join("\n");
+}

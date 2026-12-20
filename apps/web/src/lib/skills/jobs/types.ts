@@ -1,3 +1,4 @@
+import type { AgentSetup } from "./agent-setup";
 import type { AnswerView } from "@/lib/prompt-bot/sessions";
 import type { FileFacts, SkillFileKind } from "../files/types";
 import type { SkillFile, SkillItemStatus, SkillMatrixView } from "../types";
@@ -186,6 +187,8 @@ export type PluginVersionDetail = {
   commands: SkillFile[];
   /** Main first. */
   skills: PluginSkillDetail[];
+  /** The ChatGPT workspace agent setup; null on versions made before it existed (the package then uses a plain one). */
+  agentSetup: AgentSetup | null;
 };
 
 /** Suggest's raw reply (plugins spec). */

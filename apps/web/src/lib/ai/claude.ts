@@ -21,6 +21,7 @@ import {
   SUGGEST_SYSTEM,
 } from "@/lib/skills/jobs/instructions";
 import type { JobSkillDraft, RawPluginSuggestion, RawTaskQuestions } from "@/lib/skills/jobs/types";
+import { AGENT_SETUP_SYSTEM } from "@/lib/skills/jobs/agent-setup";
 
 let client: Anthropic | null = null;
 
@@ -310,6 +311,21 @@ export async function nameTask(text: string): Promise<string> {
     maxTokens: 100,
   });
   return result.title.replace(/["“”]/g, "").replace(/[.!?:;,]+$/, "").trim();
+}
+
+/** The ChatGPT workspace agent setup for a finished plugin (agent-setup.ts cleans and limits it). */
+export async function writeAgentSetup(message: string): Promise<unknown> {
+  return structured({
+    model: BEST_MODEL,
+    fallback: true,
+    requestOptions: JOB_GENERATE_REQUEST,
+    effort: "medium",
+    system: AGENT_SETUP_SYSTEM,
+    user: message,
+    schema: object({ name: STRING, description: STRING, instructions: STRING, builderBrief: STRING, starters: { type: "array", items: STRING } }),
+    parse: z.unknown(),
+    maxTokens: 8000,
+  });
 }
 
 export const ESSENTIAL_NAMES = ["triggers", "inputs", "steps", "output", "quality", "avoid"] as const;

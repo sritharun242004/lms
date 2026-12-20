@@ -82,8 +82,9 @@ describe("plugin zip", () => {
     expect(main.split("## How this skill works")).toHaveLength(2);
     for (const sub of FIXTURE_SKILLS.filter((s) => s.role === "SUB")) {
       expect(workflow).toContain(`\`${sub.name}\``);
-      expect(workflow).toContain(`/${FIXTURE_PLUGIN.name}:${sub.name}`);
-      expect(text(`skills/${sub.name}/SKILL.md`)).toContain("> Part of the **Acme · Quarterly deck** plugin.");
+      // Skills stay tool-neutral: the slash command lives only in the plugin's commands/.
+      expect(workflow).not.toContain(`/${FIXTURE_PLUGIN.name}:${sub.name}`);
+      expect(text(`skills/${sub.name}/SKILL.md`)).toContain("> Part of the **Acme · Quarterly deck** skills.");
     }
   });
 

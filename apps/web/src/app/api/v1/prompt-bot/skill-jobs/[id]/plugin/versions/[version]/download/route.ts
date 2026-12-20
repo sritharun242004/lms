@@ -8,7 +8,7 @@ import { zipResponse } from "@/lib/skills/zip";
 
 type Ctx = { params: Promise<{ id: string; version: string }> };
 
-/** format=plugin (default): the zip to upload in Claude; format=share: README, readable files and that zip. */
+/** format=chatgpt: the ChatGPT workspace agent package; format=plugin (default): the Claude plugin zip; format=share: README, readable files and that zip. */
 export async function GET(req: NextRequest, { params }: Ctx) {
   const user = await getCurrentUser();
   if (!user) return unauthorized();
@@ -16,7 +16,9 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   const parsed = parseVersionParam(version);
   if (parsed === null) return errorResponse('Use a version number or "latest".', "VALIDATION_ERROR", 400);
   const format = req.nextUrl.searchParams.get("format") ?? "plugin";
-  if (format !== "plugin" && format !== "share") return errorResponse('Use format "plugin" or "share".', "VALIDATION_ERROR", 400);
+  if (format !== "plugin" && format !== "share" && format !== "chatgpt") {
+    return errorResponse('Use format "chatgpt", "plugin" or "share".', "VALIDATION_ERROR", 400);
+  }
   try {
     const zip = await downloadPluginVersion(id, parsed, user.id, format);
     return zipResponse(zip.bytes, zip.filename);

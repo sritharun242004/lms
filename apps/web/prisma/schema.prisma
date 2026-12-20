@@ -1154,6 +1154,8 @@ model SkillPluginVersion {
   /// [{ fileId, skill, path, fileName, bytes }]: bundled originals per skill.
   assets       Json
   assetFileIds String[] @default([]) @map("asset_file_ids")
+  /// What a person copies into ChatGPT's workspace agent builder: { name, description, instructions, builderBrief, starters[] } (agent-setup.ts). Null on versions from before it existed.
+  agentSetup   Json?    @map("agent_setup")
   createdAt    DateTime @default(now()) @map("created_at")
   job          SkillJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
 

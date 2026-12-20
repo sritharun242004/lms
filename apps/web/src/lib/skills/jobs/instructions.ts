@@ -1,4 +1,4 @@
-/** The Skills Builder's instructions to Claude (jobs spec: File Analysis Pipeline stage 3, Suggest, Generate; tasks spec: Enhance, Questions). */
+/** The Skills Builder's instructions to the model (jobs spec: File Analysis Pipeline stage 3, Suggest, Generate; tasks spec: Enhance, Questions). */
 import type { PromptQuestionContext } from "@/lib/prompt-bot/instructions";
 import type { FileFacts, SkillFileKind } from "../files/types";
 import { JOB_LIMITS } from "../limits";
@@ -27,7 +27,7 @@ Write Markdown with these sections, in this order:
 
 The facts were read from the file by a parser and are ground truth: use their hex values, font names and sizes exactly. Anything you only see in a PDF or an image and that is not in the facts must be marked "(approximate)". Never invent colours, fonts, numbers or names. Leave out a detail you cannot support rather than guess. Keep it to about 600 words. Output only the style guide.`;
 
-export const SUGGEST_SYSTEM = `You help a senior leader turn one recurring task into their own Claude plugin: Agent Skills (folders of instructions and files) that an AI assistant loads whenever the task comes up, so it is done their way every time.
+export const SUGGEST_SYSTEM = `You help a senior leader turn one recurring task into their own AI agent skills: Agent Skills (folders of instructions and files) that an AI assistant loads whenever the task comes up, so it is done their way every time.
 
 Design one plugin for this task: a main skill that does the whole job end to end, and 2–4 sub-skills, each one focused part a person would ask for on its own (design, analysis, formatting, a checker…). Use the task description, the output type, each question with its answer and the files attached to it, and the general files.
 - main: the skill that runs the whole job and uses every sub-skill in turn.
@@ -43,7 +43,7 @@ Design one plugin for this task: a main skill that does the whole job end to end
 
 Use only what the person wrote and what the files show. Never invent facts about them, their company or their numbers.`;
 
-export const GENERATE_JOB_SYSTEM = `You write one Agent Skill: a folder that AI assistants such as Claude, Cursor and Codex load when a task matches. It captures a recurring task exactly as this person does it today. Return the skill as structured fields; the server writes the files.
+export const GENERATE_JOB_SYSTEM = `You write one Agent Skill: a folder that AI assistants such as ChatGPT, Claude and Cursor load when a task matches. It captures a recurring task exactly as this person does it today. Return the skill as structured fields; the server writes the files.
 
 - description: what the skill does and when to use it, in one paragraph of at most 1000 characters, phrased so the assistant reliably picks it up. Name the situations, requests and phrases that should trigger it. Never use the characters < or >.
 - body: the SKILL.md instructions in Markdown, in the imperative, ideally under 500 lines. Write the task's steps as the person does them today, with the inputs they start from and the output they hand over. Explain why each instruction matters rather than writing rigid ALWAYS or NEVER rules. When <task> names an output_type, write for that kind of output.
@@ -60,7 +60,7 @@ export const GENERATE_JOB_SYSTEM = `You write one Agent Skill: a folder that AI 
 Never invent facts about the person, their company or their numbers. Where context is missing (the gaps list), write clearly marked placeholders such as [Add the board's preferred metrics here] in a references/ file, and tell the reader in the body to fill them in.`;
 
 /** Plugins spec: appended to GENERATE_JOB_SYSTEM for a sub-skill. */
-export const GENERATE_SUB_SKILL_RULES = `This skill is one sub-skill of a Claude plugin, named in <sub_skill>. The main skill in <main_skill> runs the whole job and calls each sub-skill in turn; a person can also call this sub-skill alone, for just its part.
+export const GENERATE_SUB_SKILL_RULES = `This skill is one sub-skill of a set of Agent Skills, named in <sub_skill>. The main skill in <main_skill> runs the whole job and calls each sub-skill in turn; a person can also call this sub-skill alone, for just its part.
 - Do only the focus in <sub_skill>. Leave everything else to the main skill and the siblings in <siblings>, and never repeat their instructions.
 - Work completely on its own when called alone: its own steps, its own checks and its own references, with no reliance on the main skill or a sibling being loaded.
 - Stay short: the steps for this part and the checks that prove it is done well.
@@ -95,7 +95,7 @@ Rules:
 - Every task gets the same sections, whatever the task is.
 - Reply with the brief only, in the brief field.`;
 
-export const QUESTIONS_SYSTEM = `You help a person turn one recurring task into an Agent Skill: instructions and files an AI assistant loads whenever the task comes up, so it is done their way every time. Read the task in <task> and write the questions you, Claude, would need answered to write an excellent skill for exactly this task, the way you would ask a skilled colleague: specific, one thing at a time, in the person's own words. Never ask what the description already answers fully.
+export const QUESTIONS_SYSTEM = `You help a person turn one recurring task into an Agent Skill: instructions and files an AI assistant loads whenever the task comes up, so it is done their way every time. Read the task in <task> and write the questions you would need answered to write an excellent skill for exactly this task, the way you would ask a skilled colleague: specific, one thing at a time, in the person's own words. Never ask what the description already answers fully.
 
 Whatever the task is, always do all four of these:
 

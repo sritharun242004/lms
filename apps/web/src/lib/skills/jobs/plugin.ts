@@ -6,7 +6,7 @@ import { isValidSkillName, oneLine } from "../names";
 import { splitFrontmatter } from "../frontmatter";
 import type { SkillFile } from "../types";
 import { validateJobSkill } from "./assemble";
-import { HOW_THIS_SKILL_WORKS_HEADING, pluginCommand } from "./plugin-assemble";
+import { HOW_THIS_SKILL_WORKS_HEADING } from "./plugin-assemble";
 import type { PluginManifest, SkillRole, VersionAsset } from "./types";
 
 export const MANIFEST_PATH = ".claude-plugin/plugin.json";
@@ -112,7 +112,7 @@ export function validatePlugin(plugin: PluginToValidate): string[] {
       const section = workflowSection(skillMd);
       if (section.count !== 1) errors.push(`${skill.name}: needs exactly one "How this skill works" section`);
       for (const sub of subs) {
-        if (!section.text.includes(`\`${sub.name}\``) || !section.text.includes(pluginCommand(manifest.name, sub.name))) {
+        if (!section.text.includes(`\`${sub.name}\``)) {
           errors.push(`${skill.name}: "How this skill works" doesn't name ${sub.name}`);
         }
       }

@@ -92,6 +92,7 @@ export const pluginVersionDetail = (version = 2): PluginVersionDetail => ({
   name: "acme-quarterly-deck",
   displayName: "Acme · Quarterly deck",
   createdAt: "2026-11-25T14:02:00.000Z",
+  agentSetup: null,
   manifest: { name: "acme-quarterly-deck", displayName: "Acme · Quarterly deck", version: `1.${version - 1}.0`, description: "Builds the deck.", author: { name: "Acme" } },
   commands: [
     { path: "commands/quarterly-deck.md", content: "---\ndescription: Builds the deck.\n---\nRun the `quarterly-deck` skill" },

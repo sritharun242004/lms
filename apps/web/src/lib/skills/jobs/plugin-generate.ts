@@ -1,13 +1,14 @@
 /** Plugins spec, Generation Flow: one claim and one plugin_generate unit, then every skill written in parallel in after(). */
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { generateJobSkillDraft } from "@/lib/ai/claude";
+import { generateJobSkillDraft, writeAgentSetup } from "@/lib/ai/claude";
 import { consumeAiUsage } from "@/lib/ai/usage";
 import { JOB_LIMITS } from "../limits";
 import { oneLine } from "../names";
 import { effectivePlugin } from "../plugin-names";
 import type { SkillFile } from "../types";
 import { assembleJobSkill, validateJobSkill, type PlanInputFile, type PluginSkillSections, type QuestionRef } from "./assemble";
+import { buildAgentSetupMessage, cleanAgentSetup, fallbackAgentSetup, type AgentSetup, type AgentSetupInput } from "./agent-setup";
 import { purgeUnreferencedFiles } from "./files";
 import { buildJobGenerateMessage, buildJobRetryMessage, buildSubSkillGenerateMessage, type ShippedFile } from "./instructions";
 import { buildCommands, buildPluginManifest, manifestFile, pluginVersionRecord, validatePlugin } from "./plugin";
@@ -74,6 +75,17 @@ export async function startPluginGeneration(jobId: string, userId: string, now =
   const view = await loadJobView(jobId, userId, now);
   if (!view) throw new JobNotFoundError();
   return view.plugin;
+}
+
+/** The ChatGPT agent setup for this version; a failed or unusable reply falls back to a plain one, never failing the build. */
+async function agentSetupFor(input: AgentSetupInput): Promise<AgentSetup> {
+  try {
+    const setup = cleanAgentSetup(await writeAgentSetup(buildAgentSetupMessage(input)));
+    if (setup) return setup;
+  } catch (error) {
+    console.error("[skills-builder] agent setup failed; using the plain setup:", logName(error));
+  }
+  return fallbackAgentSetup(input);
 }
 
 /** Only the error's name is logged: messages from the AI layer can echo prompt text. */
@@ -189,6 +201,14 @@ export async function runPluginGeneration(jobId: string, userId: string): Promis
       return;
     }
 
+    const agentSetup = await agentSetupFor({
+      title: job.title,
+      description: job.description,
+      outputType: job.outputType,
+      perUse,
+      skills: written.map((w) => ({ name: w.skill.name, role: w.skill.role, description: w.description })),
+      files: files.map((f) => ({ fileName: f.fileName })),
+    });
     const record = pluginVersionRecord(
       written.map((w) => ({ ...w.skill, description: w.description, files: w.files, assets: w.assets })),
       pluginFiles,
@@ -207,6 +227,7 @@ export async function runPluginGeneration(jobId: string, userId: string): Promis
           files: record.files as Prisma.InputJsonValue,
           assets: record.assets as Prisma.InputJsonValue,
           assetFileIds: record.assetFileIds,
+          agentSetup: agentSetup as unknown as Prisma.InputJsonValue,
         },
       });
       await tx.skillPluginVersion.deleteMany({ where: { jobId, version: { lte: version - JOB_LIMITS.pluginVersionsKept } } });

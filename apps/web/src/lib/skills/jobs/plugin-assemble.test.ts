@@ -16,18 +16,18 @@ const skillMd = (built: { files: { path: string; content: string }[] }) => built
 const count = (text: string, needle: string) => text.split(needle).length - 1;
 
 describe("How this skill works", () => {
-  it("matches the spec's section, in workflow order with each command", () => {
+  it("matches the spec's section, in workflow order, with no tool-specific commands", () => {
     expect(howThisSkillWorksSection(PLUGIN, SUBS, true)).toBe(
       [
         "## How this skill works",
         "",
-        "This skill runs the whole job and uses every sub-skill in this plugin. At each step, load and follow that sub-skill's SKILL.md (in Claude Code or Cowork you can also run its command), then carry on here.",
+        "This skill runs the whole job and uses every sub-skill in this set. At each step, load and follow that sub-skill's SKILL.md, then carry on here.",
         "",
         '1. Gather the inputs listed in "Before you start".',
-        "2. `deck-analyzer` — Analyse the source files. (`/acme-quarterly-deck:deck-analyzer`)",
-        "3. `deck-designer` — Lay out the slides in the house style. (`/acme-quarterly-deck:deck-designer`)",
-        "4. `deck-formatter` — Applies the template's formatting. (`/acme-quarterly-deck:deck-formatter`)",
-        "5. `deck-grammar-check` — Check the wording before handing over. (`/acme-quarterly-deck:deck-grammar-check`)",
+        "2. `deck-analyzer` — Analyse the source files.",
+        "3. `deck-designer` — Lay out the slides in the house style.",
+        "4. `deck-formatter` — Applies the template's formatting.",
+        "5. `deck-grammar-check` — Check the wording before handing over.",
         "6. Finish with the steps below and hand the result over.",
       ].join("\n"),
     );
@@ -53,7 +53,7 @@ describe("How this skill works", () => {
     expect(md.indexOf(HOW_THIS_SKILL_WORKS_HEADING)).toBeLessThan(md.indexOf("## Steps"));
     let last = -1;
     for (const sub of SUBS) {
-      const at = md.indexOf(`\`/acme-quarterly-deck:${sub.name}\``);
+      const at = md.indexOf(`\`${sub.name}\` —`);
       expect(at).toBeGreaterThan(last);
       last = at;
     }
@@ -63,7 +63,7 @@ describe("How this skill works", () => {
 describe("sub-skill sections", () => {
   it("writes the stand-alone note with the plugin's display name and the step it is", () => {
     expect(standAloneNote(PLUGIN.displayName, "quarterly-deck", 3)).toBe(
-      "> Part of the **Acme · Quarterly deck** plugin. Use this skill alone when you only need this part; the `quarterly-deck` skill also runs it as step 3 of the whole job.",
+      "> Part of the **Acme · Quarterly deck** skills. Use this skill alone when you only need this part; the `quarterly-deck` skill also runs it as step 3 of the whole job.",
     );
     expect(standAloneNote("A **bold** name", "m", 2)).toContain("**A bold name**");
   });
