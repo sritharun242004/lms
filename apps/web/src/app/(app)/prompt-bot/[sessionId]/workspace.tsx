@@ -2,6 +2,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { Textarea } from "@/components/ui/textarea";
+import { useConfirm } from "@/hooks/use-confirm";
 import { AnswerCheck, checkOnShortcut } from "@/components/prompt-bot/answer-check";
 import { EnhancePanel } from "@/components/prompt-bot/enhance-panel";
 import { FollowUpQuestions } from "@/components/prompt-bot/follow-up-questions";
@@ -24,6 +25,7 @@ type SkillHooks = {
 export function Workspace({ initial, skill }: { initial: SessionView; skill?: SkillHooks }) {
   const view = initial;
   const [basePrompt, setBasePrompt] = React.useState(initial.basePrompt);
+  const [confirm, confirmDialog] = useConfirm();
   const matrix = useMatrixAnswers({
     initialAnswers: initial.answers,
     initialRevision: initial.scoreRevision,
@@ -71,13 +73,16 @@ export function Workspace({ initial, skill }: { initial: SessionView; skill?: Sk
 
   async function enhance() {
     const unchecked = matrix.pendingCount > 0 || matrix.contextStale;
-    if (
-      gaps.length > 0 &&
-      !window.confirm(
-        `${gaps.length} topic${gaps.length === 1 ? " isn't" : "s aren't"} complete yet${unchecked ? " (some changes haven't been checked)" : ""}. The prompt will use only what you've answered so far. For a fuller prompt, answer ${gaps.length === 1 ? "its" : "their"} quick questions first. Continue?`,
-      )
-    )
-      return;
+    if (gaps.length > 0) {
+      const one = gaps.length === 1;
+      const go = await confirm({
+        title: `${gaps.length} topic${one ? " isn't" : "s aren't"} complete yet`,
+        description: `The prompt will use only what you've answered so far${unchecked ? ", and some changes haven't been checked" : ""}. For a fuller prompt, answer ${one ? "its" : "their"} quick questions on the left first.`,
+        confirmLabel: "Enhance anyway",
+        cancelLabel: "Answer questions first",
+      });
+      if (!go) return;
+    }
     enhancing.current = true;
     setStreaming(true);
     setEnhanceError(null);
@@ -172,6 +177,7 @@ export function Workspace({ initial, skill }: { initial: SessionView; skill?: Sk
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+      {confirmDialog}
       <MatrixPanel
         heading="Design Think"
         groups={groups}

@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { useConfirm } from "@/hooks/use-confirm";
 import { sanitizeReturnPath } from "@/lib/auth/portal-navigation";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +45,7 @@ export default function QuestionRepositoryPage() {
   const router = useRouter();
   const params = useSearchParams();
   const activeTab = params.get("tab") === "questions" ? "questions" : "quizzes";
+  const [confirm, confirmDialog] = useConfirm();
   const [items, setItems] = React.useState<Item[]>([]);
   const [search, setSearch] = React.useState("");
   const [file, setFile] = React.useState<File>();
@@ -160,7 +162,13 @@ export default function QuestionRepositoryPage() {
 
   async function remove(item: Item) {
     const label = item.type === "MULTIPLE_CHOICE" ? "quiz" : "question template";
-    if (!window.confirm(`Delete “${item.name}”? This removes only the reusable ${label}; published sessions stay intact.`)) return;
+    const ok = await confirm({
+      title: `Delete “${item.name}”?`,
+      description: `This removes only the reusable ${label}; published sessions stay intact.`,
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
     const response = await fetch(`/api/v1/questions/${item.id}`, { method: "DELETE" });
     const result = await response.json();
     if (!response.ok) return toast.error(result.error?.message || `Could not delete ${label}`);
@@ -202,6 +210,7 @@ export default function QuestionRepositoryPage() {
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-7">
+      {confirmDialog}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="mb-2 text-xs font-semibold tracking-[.14em] text-primary uppercase">Reusable content</p>

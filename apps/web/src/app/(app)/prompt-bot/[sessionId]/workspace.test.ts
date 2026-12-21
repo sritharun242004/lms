@@ -52,9 +52,15 @@ const mount = async (view = makeView()) => {
 };
 const answerBox = () => screen.getByRole("textbox", { name: "First question" }) as HTMLTextAreaElement;
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+/** Enhance, going past the in-app "topics aren't complete" dialog when it opens. */
 const clickEnhance = async () => {
   fireEvent.click(screen.getByRole("button", { name: /^Enhance/ }));
   await tick(10);
+  const anyway = screen.queryByRole("button", { name: "Enhance anyway" });
+  if (anyway) {
+    fireEvent.click(anyway);
+    await tick(10);
+  }
 };
 
 beforeEach(() => {
@@ -76,7 +82,6 @@ beforeEach(() => {
       return route(call);
     }),
   );
-  vi.stubGlobal("confirm", vi.fn(() => true));
 });
 afterEach(() => {
   cleanup();
@@ -94,6 +99,18 @@ describe("Workspace", () => {
     expect(put).toBeGreaterThan(-1);
     expect(enhance).toBeGreaterThan(put);
     expect(calls[put].body).toBe(JSON.stringify({ answer: "my answer" }));
+  });
+
+  it("asks in the app, not the browser, before enhancing with open topics; going back sends nothing", async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: /^Enhance/ }));
+    await tick(10);
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog.textContent).toMatch(/aren't complete yet|isn't complete yet/);
+    fireEvent.click(screen.getByRole("button", { name: "Answer questions first" }));
+    await tick(10);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(calls.some((c) => c.url.endsWith("/enhance"))).toBe(false);
   });
 
   it("saves an unsaved basic-prompt edit and answer when the user navigates away", async () => {

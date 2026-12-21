@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { createElement } from "react";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -193,7 +193,6 @@ describe("Question repository page", () => {
     };
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: { items: [quiz], item: quiz } }) });
     vi.stubGlobal("fetch", fetchMock);
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     const user = userEvent.setup();
     render(createElement(QuestionRepositoryPage));
 
@@ -207,6 +206,8 @@ describe("Question repository page", () => {
     )).toBe(true));
 
     await user.click(await screen.findByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       "/api/v1/questions/quiz-1",
       { method: "DELETE" }
@@ -228,7 +229,6 @@ describe("Question repository page", () => {
     };
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: { items: [item], item } }) });
     vi.stubGlobal("fetch", fetchMock);
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     const user = userEvent.setup();
     render(createElement(QuestionRepositoryPage));
 
@@ -246,10 +246,12 @@ describe("Question repository page", () => {
     )).toBe(true));
 
     await user.click(await screen.findByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       "/api/v1/questions/question-1",
       { method: "DELETE" }
     ));
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("published sessions stay intact"));
+    expect(dialog.textContent).toContain("published sessions stay intact");
   });
 });
