@@ -18,5 +18,5 @@ export default async function JobPage({ params }: { params: Promise<{ jobId: str
     notFound();
   }
   // Viewing, editing text and downloads need no AI; the workspace disables the AI actions without it.
-  return <JobWorkspace initial={view} aiConfigured={isAiConfigured()} isAdmin={user.role === "ADMIN"} maxFileBytes={maxJobFileBytes()} />;
+  return <JobWorkspace initial={view} aiConfigured={isAiConfigured()} isAdmin={user.role === "ADMIN"} maxFileBytes={maxJobFileBytes()} simple />;
 }

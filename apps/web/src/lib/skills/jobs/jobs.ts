@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db/prisma";
 import type { PromptQuestionContext } from "@/lib/prompt-bot/instructions";
 import { scoreAndApply, type AnswerView } from "@/lib/prompt-bot/score-run";
 import { titleFrom } from "@/lib/prompt-bot/sessions";
+import { cleanAgentSetup } from "./agent-setup";
 import { JOB_LIMITS } from "../limits";
 import { normalizeSkillName, oneLine } from "../names";
 import { effectivePlugin, PLUGIN_NAME_FALLBACK } from "../plugin-names";
@@ -26,7 +27,7 @@ export const skillInclude = {
 
 /** Plugin version summaries read only the small JSON columns (never the skills' file contents). */
 export const pluginVersionsInclude = {
-  select: { version: true, name: true, displayName: true, createdAt: true, files: true, assets: true },
+  select: { version: true, name: true, displayName: true, createdAt: true, files: true, assets: true, agentSetup: true },
   orderBy: { version: "desc" },
   take: JOB_LIMITS.pluginVersionsKept,
 } as const satisfies Prisma.SkillJob$pluginVersionsArgs;
@@ -139,6 +140,8 @@ export function toPluginView(row: PluginViewRow, now = new Date()): PluginView {
     status,
     validationErrors,
     latestVersion: row.pluginLatestVersion,
+    // Versions are newest first: the latest one's setup is what the result screen shows.
+    agentSetup: cleanAgentSetup(row.pluginVersions[0]?.agentSetup),
     versions: row.pluginVersions.map((v) => ({
       version: v.version,
       name: v.name,

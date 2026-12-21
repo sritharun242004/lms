@@ -45,6 +45,7 @@ describe("toPluginView", () => {
       status: "DRAFT",
       validationErrors: [],
       latestVersion: 0,
+      agentSetup: null,
       versions: [],
     });
   });
@@ -80,7 +81,7 @@ describe("loadJobView plugin fields", () => {
     expect(view?.skills.map((s) => [s.name, s.role])).toEqual([["main", "MAIN"], ["sub-a", "SUB"], ["sub-b", "SUB"]]);
     const include = mocks.jobFindFirst.mock.calls[0][0].include;
     expect(include.pluginVersions).toEqual({
-      select: { version: true, name: true, displayName: true, createdAt: true, files: true, assets: true },
+      select: { version: true, name: true, displayName: true, createdAt: true, files: true, assets: true, agentSetup: true },
       orderBy: { version: "desc" },
       take: 20,
     });

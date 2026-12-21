@@ -11,6 +11,7 @@ export const pluginView = (over: Partial<PluginView> = {}): PluginView => ({
   status: "DRAFT",
   validationErrors: [],
   latestVersion: 0,
+  agentSetup: null,
   versions: [],
   ...over,
 });

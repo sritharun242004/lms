@@ -43,7 +43,7 @@ describe("job page", () => {
     expect(mocks.loadJobView).toHaveBeenCalledWith("j1", "u1");
     expect(element.type).toBe(JobWorkspace);
     // No bucket in tests: the page passes the no-S3 cap (20 MB) as the effective limit.
-    expect(element.props).toEqual({ initial: view, aiConfigured: true, isAdmin: true, maxFileBytes: 20 * 1024 * 1024 });
+    expect(element.props).toEqual({ initial: view, aiConfigured: true, isAdmin: true, maxFileBytes: 20 * 1024 * 1024, simple: true });
   });
 
   it("redirects an old pack link to the legacy page", async () => {

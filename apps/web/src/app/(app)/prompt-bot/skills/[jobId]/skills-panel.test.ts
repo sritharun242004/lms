@@ -70,7 +70,7 @@ afterEach(() => {
 describe("SkillsPanel suggest", () => {
   it("invites a suggestion when there are no skills, and suggests at once with no gaps", async () => {
     const props = mount();
-    expect(screen.getByText("Claude will suggest one plugin: a main skill for the whole job and a few sub-skills for its parts.")).toBeTruthy();
+    expect(screen.getByText("We'll suggest a main skill for the whole job and a few sub-skills for its parts.")).toBeTruthy();
     await press(/^Create my skills/);
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(props.flushSaves.mock.invocationCallOrder[0]).toBeLessThan(mocks.suggestSkills.mock.invocationCallOrder[0]);

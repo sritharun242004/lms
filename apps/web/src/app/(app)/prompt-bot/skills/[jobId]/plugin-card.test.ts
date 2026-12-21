@@ -25,13 +25,13 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
 
 describe("PluginCard", () => {
-  it("shows the plugin's names, marks defaults and how it shows in Claude", () => {
+  it("shows the plugin's names, marks defaults and how it shows", () => {
     mount();
     expect(nameInput().value).toBe("Acme · Quarterly deck");
     expect(nameInput().maxLength).toBe(120);
     expect(idInput().value).toBe("acme-quarterly-deck");
     expect(screen.getAllByText("Default")).toHaveLength(2);
-    expect(screen.getByText(/Shows in Claude as/).textContent).toBe("Shows in Claude as Acme · Quarterly deck");
+    expect(screen.getByText(/Shows as/).textContent).toBe("Shows as Acme · Quarterly deck");
     expect(screen.queryByText(PLUGIN_ID_CHANGE_WARNING)).toBeNull();
   });
 

@@ -28,18 +28,22 @@ import {
   unansweredCount,
   type JobStep,
 } from "./job-steps";
+import { AgentBuildPanel } from "./agent-build-panel";
 import { FileLimitContext } from "./file-card";
 import { QuestionsPanel } from "./questions-panel";
 import { SkillsPanel } from "./skills-panel";
 import { TaskPanel, taskShortMessageId } from "./task-panel";
 
 /**
- * Embedded in a Prompt Bot prompt ("Build a skill from this prompt"): the prompt page owns the step bar and
- * the URL hash, the Task step becomes a collapsible brief box above the questions, and Back from the
- * questions returns to the prompt.
+ * Embedded in a Prompt Bot prompt: the prompt page owns the URL hash and deleting, and Back from the first
+ * step returns to the prompt.
  */
-export type EmbeddedJob = { step: "questions" | "skills"; onStep(step: "questions" | "skills"): void; onBackToPrompt(): void };
-type Props = { initial: JobView; aiConfigured: boolean; isAdmin: boolean; embedded?: EmbeddedJob };
+export type EmbeddedJob = { onBackToPrompt(): void };
+/**
+ * simple: the one-click view ("Build my ChatGPT agent" and its result) on top, with today's detailed steps
+ * folded into "Fine-tune (optional)".
+ */
+type Props = { initial: JobView; aiConfigured: boolean; isAdmin: boolean; embedded?: EmbeddedJob; simple?: boolean };
 
 /** maxFileBytes: the server's effective per-file upload cap, for every upload box below (defaults to the no-S3 cap). */
 export function JobWorkspace({ maxFileBytes = JOB_LIMITS.fileBytes, ...props }: Props & { maxFileBytes?: number }) {
@@ -50,7 +54,7 @@ export function JobWorkspace({ maxFileBytes = JOB_LIMITS.fileBytes, ...props }: 
   );
 }
 
-function Workspace({ initial, aiConfigured, isAdmin, embedded }: Props) {
+function Workspace({ initial, aiConfigured, isAdmin, embedded, simple = false }: Props) {
   const router = useRouter();
   const [job, setJob] = React.useState(initial);
   const jobRef = React.useRef(job);
@@ -96,12 +100,8 @@ function Workspace({ initial, aiConfigured, isAdmin, embedded }: Props) {
     return () => window.removeEventListener("hashchange", read);
   }, [isEmbedded]);
   function go(next: JobStep) {
-    if (embedded) {
-      if (next !== "task") embedded.onStep(next);
-      return;
-    }
     setStep(next);
-    window.history.replaceState(null, "", `#${next}`);
+    if (!embedded) window.history.replaceState(null, "", `#${next}`);
   }
   // Moving with the Back/Next buttons at the bottom also brings the new step's top into view.
   function goAndScroll(next: JobStep) {
@@ -111,10 +111,10 @@ function Workspace({ initial, aiConfigured, isAdmin, embedded }: Props) {
   // Questions and Skills stay locked until the description is long enough or the task has questions;
   // a locked step in the URL shows the task step instead.
   const canLeave = canLeaveTask(description, job.questions.length);
-  const shown: JobStep = canLeave ? (embedded ? embedded.step : step) : "task";
+  const shown: JobStep = canLeave ? step : "task";
   const stepIndex = JOB_STEPS.findIndex((s) => s.id === shown);
   // Embedded, the Task step is the brief box, so the questions step has no step before it here.
-  const prevStep = stepIndex > 0 && !(embedded && shown === "questions") ? JOB_STEPS[stepIndex - 1] : null;
+  const prevStep = stepIndex > 0 ? JOB_STEPS[stepIndex - 1] : null;
   const nextStep = stepIndex < JOB_STEPS.length - 1 ? JOB_STEPS[stepIndex + 1] : null;
 
   // Analysis and generation run after their requests return, so the job is polled while either is running.
@@ -383,7 +383,7 @@ function Workspace({ initial, aiConfigured, isAdmin, embedded }: Props) {
           )}
         </div>
         <div className="flex items-center gap-1.5">
-          {canDownload && (
+          {canDownload && !simple && (
             <Button size="lg" disabled={downloading} aria-busy={downloading || undefined} onClick={() => void downloadPlugin()}>
               {downloading ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Download className="size-4" aria-hidden />}
               Download plugin<span className="sr-only">{`, latest version (v${job.plugin.latestVersion})`}</span>
@@ -406,13 +406,30 @@ function Workspace({ initial, aiConfigured, isAdmin, embedded }: Props) {
       {!embedded && aiConfigured && job.sourceSessionId && (
         <p className="rounded-xl bg-primary/5 px-3 py-2 text-sm text-muted-foreground">
           Built from one of your Prompt Bot prompts.{" "}
-          <Link href={`/prompt-bot/${job.sourceSessionId}#skill`} className="font-medium text-primary underline underline-offset-2 hover:no-underline dark:text-brand-400">
+          <Link href={`/prompt-bot/${job.sourceSessionId}#agent`} className="font-medium text-primary underline underline-offset-2 hover:no-underline dark:text-brand-400">
             Open it with your prompt
           </Link>
         </p>
       )}
 
-      {!embedded && <nav aria-label="Steps">
+      {simple && (
+        <AgentBuildPanel
+          job={job}
+          aiConfigured={aiConfigured}
+          canBuild={canLeave}
+          onPluginChange={onPluginChange}
+          onFileChange={onFileChange}
+          onFileRemoved={onFileRemoved}
+          flushSaves={state.flushSaves}
+        />
+      )}
+      {simple && !canLeave && (
+        <p id={`${shortId}-build`} className="rounded-xl bg-primary/5 px-3 py-2 text-sm text-muted-foreground">
+          Describe the task in a few sentences below (at least {JOB_LIMITS.descriptionMinChars} characters) to build your agent.
+        </p>
+      )}
+      <FineTune simple={simple} open={!canLeave}>
+      <nav aria-label="Steps">
         <ol className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           {JOB_STEPS.map((s, i) => {
             const current = shown === s.id;
@@ -454,7 +471,7 @@ function Workspace({ initial, aiConfigured, isAdmin, embedded }: Props) {
             );
           })}
         </ol>
-      </nav>}
+      </nav>
 
       <div role="status">
         {stalled && (
@@ -464,32 +481,8 @@ function Workspace({ initial, aiConfigured, isAdmin, embedded }: Props) {
         )}
       </div>
 
-      {embedded && shown !== "task" && (
-        <details hidden={shown !== "questions"} className="glass group rounded-[1.75rem] px-5 py-4 open:pb-5">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 [&::-webkit-details-marker]:hidden">
-            Skill brief (from your prompt)
-            <span className="text-xs font-normal text-muted-foreground group-open:hidden">Show and edit</span>
-            <span className="hidden text-xs font-normal text-muted-foreground group-open:inline">Hide</span>
-          </summary>
-          <div className="mt-4">
-            <TaskPanel
-              jobId={job.id}
-              description={description}
-              company={company}
-              aiConfigured={aiConfigured}
-              onDescriptionChange={updateDescription}
-              onCompanyChange={updateCompany}
-            />
-          </div>
-        </details>
-      )}
-      {(!embedded || shown === "task") && (
+      {(
         <div hidden={shown !== "task"}>
-          {embedded && (
-            <p className="mb-3 text-sm text-muted-foreground">
-              Your skill brief needs a little more detail before the questions can be written. Add to it below.
-            </p>
-          )}
           <TaskPanel
             jobId={job.id}
             description={description}
@@ -555,11 +548,28 @@ function Workspace({ initial, aiConfigured, isAdmin, embedded }: Props) {
           </Button>
         )}
       </nav>
+      </FineTune>
 
       <p className="text-center text-xs text-muted-foreground">
         Your task, files and answers are stored in the LMS and sent to Anthropic&apos;s API to build your skills.
       </p>
       <ConfirmDialog ref={confirmRef} />
     </div>
+  );
+}
+
+/** In the simple view, today's detailed steps sit folded under "Fine-tune (optional)"; otherwise they show as they are. */
+function FineTune({ simple, open, children }: { simple: boolean; open: boolean; children: React.ReactNode }) {
+  if (!simple) return <>{children}</>;
+  return (
+    <details open={open} className="group glass rounded-[1.75rem] px-5 py-4 open:pb-5">
+      <summary className="flex cursor-pointer list-none flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 [&::-webkit-details-marker]:hidden">
+        <span className="font-semibold">Fine-tune (optional)</span>
+        <span className="text-xs text-muted-foreground">
+          Answer questions, add files to specific questions, or reshape the skills, then Rebuild.
+        </span>
+      </summary>
+      <div className="mt-4 flex flex-col gap-5">{children}</div>
+    </details>
   );
 }

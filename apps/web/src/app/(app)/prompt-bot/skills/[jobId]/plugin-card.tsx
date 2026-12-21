@@ -102,7 +102,7 @@ export function PluginCard({ jobId, plugin, onChange }: Props) {
         </p>
       )}
       <p className="mt-3 text-sm text-muted-foreground">
-        Shows in Claude as <strong className="font-semibold text-foreground">{plugin.displayName}</strong>
+        Shows as <strong className="font-semibold text-foreground">{plugin.displayName}</strong>
       </p>
     </section>
   );
