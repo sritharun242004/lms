@@ -481,18 +481,16 @@ function Workspace({ initial, aiConfigured, isAdmin, embedded, simple = false }:
         )}
       </div>
 
-      {(
-        <div hidden={shown !== "task"}>
-          <TaskPanel
-            jobId={job.id}
-            description={description}
-            company={company}
-            aiConfigured={aiConfigured}
-            onDescriptionChange={updateDescription}
-            onCompanyChange={updateCompany}
-          />
-        </div>
-      )}
+      <div hidden={shown !== "task"}>
+        <TaskPanel
+          jobId={job.id}
+          description={description}
+          company={company}
+          aiConfigured={aiConfigured}
+          onDescriptionChange={updateDescription}
+          onCompanyChange={updateCompany}
+        />
+      </div>
       <div hidden={shown !== "questions"}>
         <QuestionsPanel
           job={job}
@@ -564,9 +562,12 @@ function Workspace({ initial, aiConfigured, isAdmin, embedded, simple = false }:
 
 /** In the simple view, today's detailed steps sit folded under "Fine-tune (optional)"; otherwise they show as they are. */
 function FineTune({ simple, open, children }: { simple: boolean; open: boolean; children: React.ReactNode }) {
+  // Opens on arrival when the task still needs describing; after that only the person opens or closes it, so
+  // finishing the description never folds it away mid-sentence.
+  const [isOpen, setIsOpen] = React.useState(open);
   if (!simple) return <>{children}</>;
   return (
-    <details open={open} className="group glass rounded-[1.75rem] px-5 py-4 open:pb-5">
+    <details open={isOpen} onToggle={(e) => setIsOpen(e.currentTarget.open)} className="group glass rounded-[1.75rem] px-5 py-4 open:pb-5">
       <summary className="flex cursor-pointer list-none flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 [&::-webkit-details-marker]:hidden">
         <span className="font-semibold">Fine-tune (optional)</span>
         <span className="text-xs text-muted-foreground">

@@ -5,6 +5,7 @@ const m = vi.hoisted(() => ({
   jobUpdateMany: vi.fn(),
   skillFindMany: vi.fn(),
   skillUpdate: vi.fn(),
+  jobUpdate: vi.fn(),
   activeFiles: vi.fn(),
   loadJobView: vi.fn(),
   planSkills: vi.fn(),
@@ -13,7 +14,7 @@ const m = vi.hoisted(() => ({
   refundAiUsage: vi.fn(),
 }));
 vi.mock("@/lib/db/prisma", () => ({
-  prisma: { skillJob: { findFirst: m.jobFind, updateMany: m.jobUpdateMany }, skillJobSkill: { findMany: m.skillFindMany, update: m.skillUpdate } },
+  prisma: { skillJob: { findFirst: m.jobFind, updateMany: m.jobUpdateMany, update: m.jobUpdate }, skillJobSkill: { findMany: m.skillFindMany, update: m.skillUpdate } },
 }));
 vi.mock("@/lib/ai/usage", () => ({ consumeAiUsage: m.consumeAiUsage, refundAiUsage: m.refundAiUsage }));
 vi.mock("./jobs", () => ({ activeFiles: m.activeFiles, loadJobView: m.loadJobView, notGeneratingPlugin: () => [] }));
@@ -31,7 +32,14 @@ import { runAutoBuild, startAutoBuild, TOO_MANY_SKILLS_MESSAGE } from "./auto-bu
 const CLAIM = new Date(Date.now() - 60_000);
 const PLANNED = new Date(Date.now() - 3_600_000);
 const valid = [{ role: "MAIN" }, { role: "SUB" }, { role: "SUB" }];
-const draft = (skills: { role: string }[]) => ({ description: "Weekly digest", pluginStatus: "DRAFT", pluginGenerationStartedAt: null, pluginValidationErrors: [], skills });
+const draft = (skills: { role: string }[], suggestedAt: Date | null = PLANNED) => ({
+  description: "Weekly digest",
+  suggestedAt,
+  pluginStatus: "DRAFT",
+  pluginGenerationStartedAt: null,
+  pluginValidationErrors: [],
+  skills,
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -63,6 +71,12 @@ describe("startAutoBuild", () => {
     await expect(startAutoBuild("j1", "u1", CLAIM, { replan: true })).resolves.toMatchObject({ plan: true });
   });
 
+  it("plans again when the skills weren't planned from the current brief (the prompt changed), even without replan", async () => {
+    m.jobFind.mockResolvedValue(draft(valid, null));
+    m.loadJobView.mockResolvedValue({ plugin: { status: "GENERATING" } });
+    await expect(startAutoBuild("j1", "u1", CLAIM)).resolves.toMatchObject({ plan: true });
+  });
+
   it("reports a daily limit on the click, hands back the planning unit and releases the claim", async () => {
     m.jobFind.mockResolvedValue(draft([]));
     m.consumeAiUsage.mockResolvedValueOnce(undefined).mockRejectedValueOnce(Object.assign(new Error("limit"), { name: "LimitReachedError" }));
@@ -81,7 +95,7 @@ describe("runAutoBuild", () => {
   it("plans the skills when asked, then writes everything with a fresh stale clock", async () => {
     m.skillFindMany.mockResolvedValue(valid);
     await runAutoBuild("j1", "u1", { pollMs: 1, plan: true });
-    expect(m.planSkills).toHaveBeenCalledWith("j1", "u1", expect.any(Date), { forBuild: true });
+    expect(m.planSkills).toHaveBeenCalledWith("j1", "u1", expect.any(Date), { forBuild: true, claim: CLAIM });
     const restart = m.jobUpdateMany.mock.calls[0][0];
     expect(restart.where).toMatchObject({ pluginStatus: "GENERATING", pluginGenerationStartedAt: CLAIM });
     expect(restart.data.pluginGenerationStartedAt.getTime()).toBeGreaterThan(CLAIM.getTime());
@@ -105,6 +119,8 @@ describe("runAutoBuild", () => {
     await runAutoBuild("j1", "u1", { pollMs: 1 });
     expect(m.planSkills).not.toHaveBeenCalled();
     expect(m.skillUpdate).toHaveBeenCalledWith({ where: { id: "s-main" }, data: { fileIds: ["old", "template"] } });
+    // The mark moves on, so a file taken off every skill later isn't added back on the next rebuild.
+    expect(m.jobUpdate).toHaveBeenCalledWith({ where: { id: "j1" }, data: { suggestedAt: expect.any(Date) } });
     expect(m.runPluginGeneration).toHaveBeenCalled();
   });
 
@@ -133,6 +149,14 @@ describe("runAutoBuild", () => {
     await runAutoBuild("j1", "u1", { pollMs: 1, plan: true });
     expect(m.refundAiUsage.mock.calls.map((c) => c[1]).sort()).toEqual(["plugin_generate", "skill_split"]);
     expect(m.jobUpdateMany.mock.calls.at(-1)![0].data).toEqual({ pluginStatus: "FAILED", pluginValidationErrors: [TOO_MANY_SKILLS_MESSAGE] });
+  });
+
+  it("leaves the plugin to a newer build that took the claim, handing back the writing unit", async () => {
+    const { PluginGeneratingError } = await import("./errors");
+    m.planSkills.mockRejectedValue(new PluginGeneratingError());
+    await runAutoBuild("j1", "u1", { pollMs: 1, plan: true });
+    expect(m.refundAiUsage.mock.calls.map((c) => c[1])).toEqual(["plugin_generate"]);
+    expect(m.jobUpdateMany).not.toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ pluginStatus: "FAILED" }) }));
   });
 
   it("marks the build failed when planning throws, and never throws itself", async () => {

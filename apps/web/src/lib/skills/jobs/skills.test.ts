@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   jobFindFirst: vi.fn(),
   jobUpdate: vi.fn(),
+  jobUpdateMany: vi.fn(),
   skillFindFirst: vi.fn(),
   skillCreate: vi.fn(),
   skillCreateMany: vi.fn(),
@@ -23,7 +24,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
-    skillJob: { findFirst: mocks.jobFindFirst, update: mocks.jobUpdate },
+    skillJob: { findFirst: mocks.jobFindFirst, update: mocks.jobUpdate, updateMany: mocks.jobUpdateMany },
     skillJobSkill: {
       findFirst: mocks.skillFindFirst,
       create: mocks.skillCreate,
@@ -58,7 +59,7 @@ import {
   SkillNotFoundError,
   TooManySkillsError,
 } from "./errors";
-import { addSkill, deleteSkill, suggestForJob, updateSkill } from "./skills";
+import { addSkill, deleteSkill, planSkills, suggestForJob, updateSkill } from "./skills";
 
 const NOW = new Date("2026-11-25T12:00:00Z");
 const minutesAgo = (n: number) => new Date(NOW.getTime() - n * 60_000);
@@ -128,7 +129,26 @@ beforeEach(() => {
   mocks.jobQuestionContext.mockResolvedValue([]);
   mocks.jobPerUseInputs.mockResolvedValue([]);
   mocks.loadJobView.mockResolvedValue({ id: "j1", skills: [] });
-  mocks.transaction.mockImplementation(async (ops: unknown[]) => ops);
+  mocks.jobUpdateMany.mockResolvedValue({ count: 1 });
+  // Array transactions return their ops; the plan's interactive one runs against the same mocks.
+  mocks.transaction.mockImplementation(async (ops: unknown) =>
+    typeof ops === "function"
+      ? ops({ skillJob: { updateMany: mocks.jobUpdateMany }, skillJobSkill: { deleteMany: mocks.skillDeleteMany, createMany: mocks.skillCreateMany } })
+      : ops,
+  );
+});
+
+describe("planSkills for a build", () => {
+  it("writes the plan only while the build still holds its claim", async () => {
+    mocks.jobFindFirst.mockResolvedValue({ ...JOB, skills: [] });
+    mocks.suggestJobSkills.mockResolvedValue(PLUGIN);
+    const claim = new Date(NOW.getTime() - 60_000);
+    mocks.jobUpdateMany.mockResolvedValue({ count: 0 });
+    await expect(planSkills("j1", "u1", NOW, { forBuild: true, claim })).rejects.toMatchObject({ name: "PluginGeneratingError" });
+    expect(mocks.jobUpdateMany).toHaveBeenCalledWith({ where: { id: "j1", pluginStatus: "GENERATING", pluginGenerationStartedAt: claim }, data: { suggestedAt: NOW } });
+    expect(mocks.skillDeleteMany).not.toHaveBeenCalled();
+    expect(mocks.consumeAiUsage).not.toHaveBeenCalled();
+  });
 });
 
 describe("suggestForJob", () => {
@@ -153,7 +173,7 @@ describe("suggestForJob", () => {
         { jobId: "j1", order: 2, role: "SUB", name: "deck-grammar-check", label: "Grammar", purpose: "Checks wording.", focus: "Wording only.", step: "Check the wording", fileIds: [] },
       ],
     });
-    expect(mocks.jobUpdate).toHaveBeenCalledWith({ where: { id: "j1" }, data: { suggestedAt: NOW } });
+    expect(mocks.jobUpdateMany).toHaveBeenCalledWith({ where: { id: "j1" }, data: { suggestedAt: NOW } });
     expect(mocks.transaction).toHaveBeenCalledTimes(1);
     expect(mocks.loadJobView).toHaveBeenCalledWith("j1", "u1", NOW);
   });

@@ -22,8 +22,9 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     // { "replan": true } plans the skills again: sent after the brief was rewritten from a changed prompt.
     const body: unknown = await req.json().catch(() => null);
     const replan = typeof body === "object" && body !== null && (body as { replan?: unknown }).replan === true;
-    const { plugin, plan } = await startAutoBuild(id, user.id, new Date(), { replan });
-    after(() => runAutoBuild(id, user.id, { plan }));
+    const now = new Date();
+    const { plugin, plan } = await startAutoBuild(id, user.id, now, { replan });
+    after(() => runAutoBuild(id, user.id, { plan, meteredAt: now }));
     return successResponse(plugin, undefined, 202);
   } catch (error) {
     if (error instanceof EmptyDescriptionError) return errorResponse("Describe the task first.", "EMPTY_DESCRIPTION", 400);

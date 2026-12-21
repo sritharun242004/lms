@@ -12,6 +12,7 @@ import {
   isUniqueViolation,
   JobNotFoundError,
   MainRequiredError,
+  PluginGeneratingError,
   SkillNotFoundError,
   TooManySkillsError,
 } from "./errors";
@@ -42,14 +43,11 @@ export async function suggestForJob(jobId: string, userId: string, now = new Dat
 }
 
 /**
- * The work behind Suggest. `forBuild` is the one-click build, which already holds the plugin's generation
- * claim: it skips the "already generating" check that would otherwise refuse it.
+ * The work behind Suggest. forBuild: called from the one-click build, which holds the plugin claim (passed as
+ * `claim`; the write happens only while it still holds it), has already metered the skill_split unit and has waited
+ * as long as it will for analyses (a file still analysing is planned from its name alone).
  */
-/**
- * forBuild: called from the one-click build, which holds the plugin claim, has already metered the skill_split unit
- * and has waited as long as it will for analyses (a file still analysing is planned from its name alone).
- */
-export async function planSkills(jobId: string, userId: string, now = new Date(), options: { forBuild?: boolean } = {}): Promise<void> {
+export async function planSkills(jobId: string, userId: string, now = new Date(), options: { forBuild?: boolean; claim?: Date } = {}): Promise<void> {
   const job = await prisma.skillJob.findFirst({
     where: { id: jobId, userId },
     select: {
@@ -115,12 +113,16 @@ export async function planSkills(jobId: string, userId: string, now = new Date()
     ...subs.map((s, i) => ({ jobId, order: start + (main ? 1 : 0) + i, role: "SUB" as const, ...s })),
   ];
   try {
-    await prisma.$transaction([
-      prisma.skillJobSkill.deleteMany({ where: { jobId, latestVersion: 0 } }),
-      ...(rows.length > 0 ? [prisma.skillJobSkill.createMany({ data: rows })] : []),
-      prisma.skillJob.update({ where: { id: jobId }, data: { suggestedAt: now } }),
-    ]);
+    await prisma.$transaction(async (tx) => {
+      // A build that lost its claim (a newer build took over) must not swap the skills under the newer one.
+      const where = options.claim ? { id: jobId, pluginStatus: "GENERATING" as const, pluginGenerationStartedAt: options.claim } : { id: jobId };
+      const marked = await tx.skillJob.updateMany({ where, data: { suggestedAt: now } });
+      if (marked.count === 0) throw new PluginGeneratingError();
+      await tx.skillJobSkill.deleteMany({ where: { jobId, latestVersion: 0 } });
+      if (rows.length > 0) await tx.skillJobSkill.createMany({ data: rows });
+    });
   } catch (error) {
+    if (error instanceof PluginGeneratingError) throw error;
     // A second Suggest or an Add skill won the unique [jobId, name] index between our read and this write.
     rethrowDuplicate(error, rows[0]?.name ?? "this skill");
   }

@@ -68,45 +68,79 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
     if (status.ok && epoch === briefEpoch.current) setChanged(status.data.stale);
   }, [initial.id]);
 
+  /**
+   * The skills step updates its own copy of the task as a build runs and finishes; this page's copy is refreshed
+   * when the prompt step shows again, so its card knows whether the skills are built (and never starts a second
+   * build of finished skills).
+   */
+  const jobId = job?.id ?? null;
+  const refreshJob = React.useCallback(async () => {
+    if (!jobId) return null;
+    const loaded = await getJob(jobId);
+    if (!loaded.ok) return null;
+    setJob(loaded.data);
+    return loaded.data;
+  }, [jobId]);
+
   React.useEffect(() => {
     const read = () => {
       const next = stepFromSessionHash(window.location.hash, hasAgent);
       if (next === "agent" && stepRef.current === "prompt" && hasAgent) void checkBrief();
+      if (next === "prompt" && stepRef.current === "agent") void refreshJob();
       setStep(next);
     };
     read();
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
-  }, [hasAgent, checkBrief]);
+  }, [hasAgent, checkBrief, refreshJob]);
 
   function go(next: SessionStep) {
     if (next === "agent" && step === "prompt" && hasAgent) void checkBrief();
+    if (next === "prompt" && step === "agent") void refreshJob();
     setStep(next);
     window.history.replaceState(null, "", `#${next}`);
     window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
 
-  /** Starts the build and shows the agent step with its progress. */
-  async function startBuild(jobId: string, replan = false) {
-    const started = await buildAgent(jobId, { replan });
+  /** Starts the build and shows the skills step with its progress. Whether the build started. */
+  async function startBuild(id: string, replan = false): Promise<boolean> {
+    const started = await buildAgent(id, { replan });
     if (!started.ok) toast.error(started.message);
-    const loaded = await getJob(jobId);
-    if (!loaded.ok) return void toast.error(loaded.message);
+    const loaded = await getJob(id);
+    if (!loaded.ok) {
+      toast.error(loaded.message);
+      return false;
+    }
     setJob(loaded.data);
     setJobKey((k) => k + 1);
     go("agent");
+    return started.ok;
   }
 
-  /** "Build my skills": writes the skills' brief from this prompt the first time, then builds it. */
+  /**
+   * "Build my skills": writes the skills' brief from this prompt the first time (or again, when the prompt changed
+   * since it was written), then builds. Skills already built or building just open.
+   */
   async function buildFromPrompt() {
     briefEpoch.current += 1;
     setBuilding(true);
     try {
       await flushRef.current?.();
-      if (job && job.plugin.latestVersion > 0) return go("agent");
-      const started = job ? { ok: true as const, data: { jobId: job.id } } : await startSkillJob(initial.id);
-      if (!started.ok) return void toast.error(started.message);
-      await startBuild(started.data.jobId);
+      if (!job) {
+        const started = await startSkillJob(initial.id);
+        if (!started.ok) return void toast.error(started.message);
+        return void (await startBuild(started.data.jobId));
+      }
+      const fresh = (await refreshJob()) ?? job;
+      if (fresh.plugin.latestVersion > 0 || fresh.plugin.status === "GENERATING") return go("agent");
+      const status = await skillJobStatus(initial.id);
+      if (status.ok && status.data.stale) {
+        const refreshed = await refreshSkillJobBrief(initial.id);
+        if (!refreshed.ok) return void toast.error(refreshed.message);
+        setChanged(false);
+        return void (await startBuild(refreshed.data.jobId, true));
+      }
+      await startBuild(fresh.id);
     } finally {
       setBuilding(false);
     }
@@ -120,8 +154,9 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
       await flushRef.current?.();
       const refreshed = await refreshSkillJobBrief(initial.id);
       if (!refreshed.ok) return void toast.error(refreshed.message);
-      setChanged(false);
-      await startBuild(refreshed.data.jobId, true);
+      // The brief is rewritten either way, and the server plans the skills again on the next build even if this
+      // one doesn't start (a daily limit, a build already running); the note stays until one does.
+      if (await startBuild(refreshed.data.jobId, true)) setChanged(false);
     } finally {
       setRefreshing(false);
     }

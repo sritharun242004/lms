@@ -4,6 +4,7 @@ import { enhanceTaskBrief, nameTask } from "@/lib/ai/claude";
 import { AiNotConfiguredError, isAiConfigured } from "@/lib/ai/config";
 import { consumeAiUsage } from "@/lib/ai/usage";
 import { buildEnhanceTaskMessage } from "@/lib/skills/jobs/instructions";
+import { generateQuestionsForTask } from "@/lib/skills/jobs/task-questions";
 import { JOB_LIMITS } from "@/lib/skills/limits";
 import { withFollowUps } from "./follow-ups";
 import type { SessionView } from "./sessions";
@@ -128,14 +129,27 @@ export class BriefRewriteError extends Error {
   }
 }
 
+/**
+ * Rewrites the skills' brief from the prompt as it is now. The skills were planned from the old brief, so their
+ * plan mark is cleared (the next build plans them again, even if this request's build never starts), and a task
+ * that has questions gets them rewritten for the new brief (answers to questions that still apply are kept).
+ */
 export async function refreshSkillBrief(view: SessionView, userId: string): Promise<{ jobId: string } | null> {
-  const job = await prisma.skillJob.findFirst({ where: { sourceSessionId: view.id, userId }, select: { id: true, title: true } });
+  const job = await prisma.skillJob.findFirst({ where: { sourceSessionId: view.id, userId }, select: { id: true, title: true, questionsGeneratedAt: true } });
   if (!job) return null;
   const context = composePromptContext(view);
   const { brief, written, error } = await writeSkillBrief(userId, job.title, context);
   // Never swap a written (or hand-edited) brief for the raw context: leave it and say why it didn't change.
   if (!written) throw new BriefRewriteError(error ?? new AiNotConfiguredError());
-  await prisma.skillJob.update({ where: { id: job.id }, data: { description: brief, sourceContextHash: contextHash(context) } });
+  await prisma.skillJob.update({ where: { id: job.id }, data: { description: brief, sourceContextHash: contextHash(context), suggestedAt: null } });
+  if (job.questionsGeneratedAt) {
+    try {
+      await generateQuestionsForTask(job.id, userId);
+    } catch (e) {
+      // The brief is rewritten either way; old questions stay until the person regenerates them under Fine-tune.
+      console.error("[prompt-bot] question rewrite after a prompt change failed:", e instanceof Error ? e.name : "unknown");
+    }
+  }
   return { jobId: job.id };
 }
 

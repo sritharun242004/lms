@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { sessionFind, jobCreate, jobFind, jobUpdate, enhanceTaskBrief, nameTask, consumeAiUsage, isAiConfigured } = vi.hoisted(() => ({
+const { sessionFind, jobCreate, jobFind, jobUpdate, enhanceTaskBrief, nameTask, consumeAiUsage, isAiConfigured, generateQuestionsForTask } = vi.hoisted(() => ({
+  generateQuestionsForTask: vi.fn(),
   nameTask: vi.fn(),
   jobUpdate: vi.fn(),
   sessionFind: vi.fn(),
@@ -16,6 +17,7 @@ vi.mock("@/lib/db/prisma", () => ({
 vi.mock("@/lib/ai/claude", () => ({ enhanceTaskBrief, nameTask }));
 vi.mock("@/lib/ai/usage", () => ({ consumeAiUsage }));
 vi.mock("@/lib/ai/config", () => ({ isAiConfigured }));
+vi.mock("@/lib/skills/jobs/task-questions", () => ({ generateQuestionsForTask }));
 
 import { composePromptContext, contextHash, refreshSkillBrief, shortTitle, skillBriefStatus, startSkillFromPrompt } from "./skill-from-prompt";
 import type { SessionView } from "./sessions";
@@ -128,13 +130,22 @@ describe("startSkillFromPrompt", () => {
 
 describe("refreshSkillBrief", () => {
   it("rewrites the brief from the prompt as it is now and records what it was written from", async () => {
-    jobFind.mockResolvedValue({ id: "j1", title: "Calendar assistant" });
+    jobFind.mockResolvedValue({ id: "j1", title: "Calendar assistant", questionsGeneratedAt: null });
     enhanceTaskBrief.mockResolvedValue("## Purpose\nUpdated.");
     await expect(refreshSkillBrief(view, "u1")).resolves.toEqual({ jobId: "j1" });
+    // suggestedAt cleared: the skills were planned from the old brief, so the next build plans them again.
     expect(jobUpdate).toHaveBeenCalledWith({
       where: { id: "j1" },
-      data: { description: "## Purpose\nUpdated.", sourceContextHash: contextHash(composePromptContext(view)) },
+      data: { description: "## Purpose\nUpdated.", sourceContextHash: contextHash(composePromptContext(view)), suggestedAt: null },
     });
+  });
+
+  it("rewrites the task's questions for the new brief when it has some, and a failed rewrite never blocks", async () => {
+    jobFind.mockResolvedValue({ id: "j1", title: "Calendar assistant", questionsGeneratedAt: new Date() });
+    enhanceTaskBrief.mockResolvedValue("## Purpose\nUpdated.");
+    generateQuestionsForTask.mockRejectedValueOnce(new Error("limit"));
+    await expect(refreshSkillBrief(view, "u1")).resolves.toEqual({ jobId: "j1" });
+    expect(generateQuestionsForTask).toHaveBeenCalledWith("j1", "u1");
   });
 
   it("keeps the current brief when the rewrite fails, and passes the reason on", async () => {
