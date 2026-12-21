@@ -29,6 +29,8 @@ type Props = {
   onPluginChange(plugin: PluginView): void;
   onSkillChange(skill: JobSkillView): void;
   onSkillRemoved(skillId: string): void;
+  /** Under Fine-tune: the one "Rebuild with these changes" below builds, so this step has no Generate of its own. */
+  simple?: boolean;
 };
 
 type SuggestQuestion = { title: string; description?: string; confirmLabel: string };
@@ -47,7 +49,7 @@ function suggestQuestion(gaps: number, hasSkills: boolean): SuggestQuestion | nu
 }
 
 /** Step 3: the plugin — its names, the main skill and its sub-skills — then one Generate for the whole plugin. */
-export function SkillsPanel({ job, gaps, aiConfigured, flushSaves, queueSave, onJobChange, onPluginChange, onSkillChange, onSkillRemoved }: Props) {
+export function SkillsPanel({ job, gaps, aiConfigured, flushSaves, queueSave, onJobChange, onPluginChange, onSkillChange, onSkillRemoved, simple = false }: Props) {
   const [suggesting, setSuggesting] = React.useState(false);
   const confirmRef = React.useRef<ConfirmDialogHandle>(null);
   // Each card's file-chip saves, so Suggest and Generate read the files the user chose, not the ones before a click.
@@ -121,7 +123,7 @@ export function SkillsPanel({ job, gaps, aiConfigured, flushSaves, queueSave, on
       <PluginCard jobId={job.id} plugin={job.plugin} onChange={onPluginChange} />
       <PluginOverview job={job} queueSave={queueSave} onSkillChange={onSkillChange} onSkillRemoved={onSkillRemoved} registerFileSaves={registerFileSaves} />
       <AddSubSkill jobId={job.id} full={subs.length >= JOB_LIMITS.subSkillsMax} locked={locked} onAdded={onSkillChange} />
-      <PluginGenerate job={job} gaps={gaps} aiConfigured={aiConfigured} settleSaves={settleSaves} onPluginChange={onPluginChange} />
+      {!simple && <PluginGenerate job={job} gaps={gaps} aiConfigured={aiConfigured} settleSaves={settleSaves} onPluginChange={onPluginChange} />}
       {job.plugin.versions.length > 0 && (
         <PluginVersionPreview jobId={job.id} plugin={job.plugin} note={<HowToUsePlugin plugin={job.plugin.name} example={subs[0]?.name ?? job.skills[0].name} />}>
           {(version) => <PluginDownloads jobId={job.id} version={version} />}

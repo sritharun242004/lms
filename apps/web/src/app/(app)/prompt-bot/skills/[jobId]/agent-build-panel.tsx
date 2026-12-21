@@ -68,7 +68,7 @@ export function AgentBuildPanel({ job, aiConfigured, canBuild, onPluginChange, o
       )}
 
       {built ? (
-        <AgentResult job={job} rebuilding={starting} onRebuild={() => void build()} canRebuild={aiConfigured && canBuild} />
+        <AgentResult job={job} />
       ) : (
         <section aria-labelledby="build-agent-heading" className="glass rounded-[1.75rem] p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -203,7 +203,7 @@ function useRememberedTool(): [Tool, (tool: Tool) => void] {
   return [picked ?? saved, pick];
 }
 
-function AgentResult({ job, rebuilding, onRebuild, canRebuild }: { job: JobView; rebuilding: boolean; onRebuild(): void; canRebuild: boolean }) {
+function AgentResult({ job }: { job: JobView }) {
   const [downloading, setDownloading] = React.useState<"skills" | "plugin" | null>(null);
   const [tool, setTool] = useRememberedTool();
   const tabsId = React.useId();
@@ -343,13 +343,45 @@ function AgentResult({ job, rebuilding, onRebuild, canRebuild }: { job: JobView;
           </ol>
         )}
       </div>
-
-      <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-border/60 pt-4">
-        <Button variant="outline" onClick={onRebuild} disabled={!canRebuild || rebuilding} aria-busy={rebuilding || undefined}>
-          {rebuilding ? spinner : <RefreshCw className="size-4" aria-hidden />}
-          Rebuild
-        </Button>
-      </div>
     </section>
+  );
+}
+
+type RebuildProps = Pick<Props, "job" | "aiConfigured" | "canBuild" | "onPluginChange" | "flushSaves">;
+
+/**
+ * The end of Fine-tune: changes made there reach the download only through a new version, so the one Rebuild
+ * sits here, after them. Shown once the skills have been built; the progress shows at the top of the page.
+ */
+export function RebuildBar({ job, aiConfigured, canBuild, onPluginChange, flushSaves }: RebuildProps) {
+  const [starting, setStarting] = React.useState(false);
+  const building = job.plugin.status === "GENERATING";
+  if (job.plugin.latestVersion === 0) return null;
+
+  async function rebuild() {
+    setStarting(true);
+    try {
+      await flushSaves();
+      const result = await buildAgent(job.id);
+      if (!result.ok) return void toast.error(result.message);
+      onPluginChange(result.data);
+      window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
+      <p className="min-w-0 flex-1 basis-64 text-sm text-pretty text-muted-foreground">
+        {building
+          ? "Building a new version. It shows at the top when it's ready."
+          : `Done with your changes? Rebuild to make version ${job.plugin.latestVersion + 1}. Earlier versions stay downloadable.`}
+      </p>
+      <Button onClick={() => void rebuild()} disabled={starting || building || !aiConfigured || !canBuild} aria-busy={starting || building || undefined}>
+        {starting || building ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />}
+        Rebuild with these changes
+      </Button>
+    </div>
   );
 }

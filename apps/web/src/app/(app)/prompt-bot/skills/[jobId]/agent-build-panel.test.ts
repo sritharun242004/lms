@@ -13,7 +13,7 @@ vi.mock("@/lib/skills/client", () => ({ downloadZip: mocks.downloadZip }));
 vi.mock("sonner", () => ({ toast: { error: mocks.toastError } }));
 vi.mock("./question-files", () => ({ AgentFiles: () => createElement("div", { "data-testid": "files" }) }));
 
-import { AgentBuildPanel } from "./agent-build-panel";
+import { AgentBuildPanel, RebuildBar } from "./agent-build-panel";
 import { jobView, MAIN, pluginView, SUBS } from "./plugin-fixtures";
 
 const SETUP = {
@@ -99,6 +99,32 @@ describe("AgentBuildPanel", () => {
       fireEvent.click(screen.getByRole("button", { name: "Copy instructions" }));
     });
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(SETUP.instructions);
+  });
+
+  it("keeps Rebuild out of the result: it lives at the end of Fine-tune", () => {
+    mount(jobView({ skills: [MAIN, ...SUBS], plugin: pluginView({ status: "READY", latestVersion: 2, agentSetup: SETUP }) }));
+    expect(screen.queryByRole("button", { name: /Rebuild/ })).toBeNull();
+  });
+
+  it("Fine-tune's Rebuild saves first, then builds a new version; it waits for a first build and for a running one", async () => {
+    mocks.buildAgent.mockResolvedValue({ ok: true, data: pluginView({ status: "GENERATING" }) });
+    window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+    window.matchMedia = vi.fn(() => ({ matches: true })) as unknown as typeof window.matchMedia;
+    const props = { aiConfigured: true, canBuild: true, onPluginChange: vi.fn(), flushSaves: vi.fn(async () => {}) };
+    const { rerender } = render(createElement(RebuildBar, { ...props, job: jobView() }));
+    expect(screen.queryByRole("button", { name: "Rebuild with these changes" })).toBeNull();
+
+    rerender(createElement(RebuildBar, { ...props, job: jobView({ plugin: pluginView({ status: "READY", latestVersion: 2 }) }) }));
+    expect(screen.getByText(/make version 3/)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Rebuild with these changes" }));
+    });
+    expect(props.flushSaves).toHaveBeenCalled();
+    expect(mocks.buildAgent).toHaveBeenCalledWith(jobView().id);
+    expect(props.onPluginChange).toHaveBeenCalledWith(expect.objectContaining({ status: "GENERATING" }));
+
+    rerender(createElement(RebuildBar, { ...props, job: jobView({ plugin: pluginView({ status: "GENERATING", latestVersion: 2 }) }) }));
+    expect((screen.getByRole("button", { name: "Rebuild with these changes" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("says why a build failed and offers to try again", () => {

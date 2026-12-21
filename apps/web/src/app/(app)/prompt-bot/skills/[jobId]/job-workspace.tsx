@@ -28,7 +28,7 @@ import {
   unansweredCount,
   type JobStep,
 } from "./job-steps";
-import { AgentBuildPanel } from "./agent-build-panel";
+import { AgentBuildPanel, RebuildBar } from "./agent-build-panel";
 import { FileLimitContext } from "./file-card";
 import { QuestionsPanel } from "./questions-panel";
 import { SkillsPanel } from "./skills-panel";
@@ -519,6 +519,7 @@ function Workspace({ initial, aiConfigured, isAdmin, embedded, simple = false }:
           onPluginChange={onPluginChange}
           onSkillChange={onSkillChange}
           onSkillRemoved={onSkillRemoved}
+          simple={simple}
         />
       </div>
 
@@ -548,6 +549,9 @@ function Workspace({ initial, aiConfigured, isAdmin, embedded, simple = false }:
           </Button>
         )}
       </nav>
+      {simple && (
+        <RebuildBar job={job} aiConfigured={aiConfigured} canBuild={canLeave} onPluginChange={onPluginChange} flushSaves={state.flushSaves} />
+      )}
       </FineTune>
 
       <p className="text-center text-xs text-muted-foreground">
@@ -566,7 +570,7 @@ function FineTune({ simple, open, children }: { simple: boolean; open: boolean; 
       <summary className="flex cursor-pointer list-none flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 [&::-webkit-details-marker]:hidden">
         <span className="font-semibold">Fine-tune (optional)</span>
         <span className="text-xs text-muted-foreground">
-          Answer questions, add files to specific questions, or reshape the skills, then Rebuild.
+          Answer more questions, add files, or change the skills. Then rebuild at the bottom.
         </span>
       </summary>
       <div className="mt-4 flex flex-col gap-5">{children}</div>
