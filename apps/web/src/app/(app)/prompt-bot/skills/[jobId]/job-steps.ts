@@ -35,8 +35,11 @@ export const perUseQuestions = (questions: TaskQuestionView[]) => questions.filt
 
 export const POLL_FIRST_MS = 3000;
 export const POLL_MAX_MS = 15_000;
-/** A minute past the generation stale window: by then the server reports unfinished work as interrupted. */
-export const POLL_CAP_MS = 11 * 60_000;
+/**
+ * Past the longest a one-click build can run before the server reports it interrupted: up to 5.5 minutes
+ * waiting for file analyses and about 2 planning, then the 10-minute writing window, plus a minute.
+ */
+export const POLL_CAP_MS = 19 * 60_000;
 
 export function nextPollDelay(previous: number): number {
   return Math.min(Math.round(previous * 1.5), POLL_MAX_MS);

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ jobFindFirst: vi.fn() }));
-vi.mock("@/lib/db/prisma", () => ({ prisma: { skillJob: { findFirst: mocks.jobFindFirst } } }));
+const mocks = vi.hoisted(() => ({ jobFindFirst: vi.fn(), versionFindFirst: vi.fn() }));
+vi.mock("@/lib/db/prisma", () => ({ prisma: { skillJob: { findFirst: mocks.jobFindFirst }, skillPluginVersion: { findFirst: mocks.versionFindFirst } } }));
 
 import { loadJobView, toPluginView } from "./jobs";
 import { PLUGIN_GENERATION_INTERRUPTED_MESSAGE } from "./staleness";
@@ -54,8 +54,8 @@ describe("toPluginView", () => {
     const view = toPluginView(job({ pluginName: "deck-kit", pluginDisplayName: "Deck kit", pluginStatus: "READY", pluginLatestVersion: 2, pluginVersions: [versionRow(2), versionRow(1)] }), NOW);
     expect(view).toMatchObject({ name: "deck-kit", nameIsDefault: false, displayName: "Deck kit", displayNameIsDefault: false, latestVersion: 2 });
     expect(view.versions).toEqual([
-      { version: 2, name: "acme-deck", displayName: "Acme · Deck", createdAt: minutesAgo(2).toISOString(), skills: 3, assets: 2 },
-      { version: 1, name: "acme-deck", displayName: "Acme · Deck", createdAt: minutesAgo(1).toISOString(), skills: 3, assets: 2 },
+      { version: 2, name: "acme-deck", displayName: "Acme · Deck", createdAt: minutesAgo(2).toISOString(), skills: 3, assets: 2, originals: 1 },
+      { version: 1, name: "acme-deck", displayName: "Acme · Deck", createdAt: minutesAgo(1).toISOString(), skills: 3, assets: 2, originals: 1 },
     ]);
   });
 
@@ -81,9 +81,22 @@ describe("loadJobView plugin fields", () => {
     expect(view?.skills.map((s) => [s.name, s.role])).toEqual([["main", "MAIN"], ["sub-a", "SUB"], ["sub-b", "SUB"]]);
     const include = mocks.jobFindFirst.mock.calls[0][0].include;
     expect(include.pluginVersions).toEqual({
-      select: { version: true, name: true, displayName: true, createdAt: true, files: true, assets: true, agentSetup: true },
+      select: { version: true, name: true, displayName: true, createdAt: true, files: true, assets: true },
       orderBy: { version: "desc" },
       take: 20,
     });
+    expect(mocks.versionFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("reads the agent setup of the latest version only, on its own", async () => {
+    const setup = { name: "Digest", description: "d", instructions: "i", builderBrief: "b", starters: ["s"] };
+    mocks.jobFindFirst.mockResolvedValue({
+      ...(job({ pluginStatus: "READY", pluginLatestVersion: 3 }) as object), id: "j1", userId: "u1", description: "", scoreRevision: 0, suggestedAt: null,
+      questionsGeneratedAt: null, outputType: null, createdAt: NOW, updatedAt: NOW, questions: [], files: [], skills: [],
+    });
+    mocks.versionFindFirst.mockResolvedValue({ agentSetup: setup });
+    const view = await loadJobView("j1", "u1", NOW);
+    expect(mocks.versionFindFirst).toHaveBeenCalledWith({ where: { jobId: "j1", version: 3 }, select: { agentSetup: true } });
+    expect(view?.plugin.agentSetup).toEqual(setup);
   });
 });

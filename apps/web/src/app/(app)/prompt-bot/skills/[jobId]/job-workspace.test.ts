@@ -287,7 +287,7 @@ describe("JobWorkspace polling", () => {
   it("says it is still working once the cap passes", async () => {
     mocks.getJob.mockResolvedValue(ok({ ...JOB, plugin: pluginView({ status: "GENERATING" }) }));
     await mount({ ...JOB, plugin: pluginView({ status: "GENERATING" }) });
-    await settle(12 * 60_000);
+    await settle(20 * 60_000);
     expect(screen.getByRole("status").textContent).toMatch(/Still working/);
   });
 

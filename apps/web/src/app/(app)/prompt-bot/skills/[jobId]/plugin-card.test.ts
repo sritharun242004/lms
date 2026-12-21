@@ -19,7 +19,7 @@ const mount = (plugin: PluginView = pluginView()) => {
 };
 const idInput = () => screen.getByLabelText("Plugin ID") as HTMLInputElement;
 const nameInput = () => screen.getByLabelText("Plugin name") as HTMLInputElement;
-const V1 = [{ version: 1, name: "acme-quarterly-deck", displayName: "Acme · Quarterly deck", createdAt: "2026-11-25T11:00:00.000Z", skills: 4, assets: 0 }];
+const V1 = [{ version: 1, name: "acme-quarterly-deck", displayName: "Acme · Quarterly deck", createdAt: "2026-11-25T11:00:00.000Z", skills: 4, assets: 0, originals: 0 }];
 
 beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);

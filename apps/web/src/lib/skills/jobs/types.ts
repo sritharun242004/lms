@@ -111,7 +111,16 @@ export type JobSkillView = {
   versions: VersionSummary[];
 };
 
-export type PluginVersionSummary = { version: number; name: string; displayName: string; createdAt: string; skills: number; assets: number };
+export type PluginVersionSummary = {
+  version: number;
+  name: string;
+  displayName: string;
+  createdAt: string;
+  skills: number;
+  assets: number;
+  /** Distinct bundled originals: the files a download's files/ folder holds. */
+  originals: number;
+};
 
 export type PluginView = {
   /** Effective plugin id (default or set). */

@@ -13,6 +13,8 @@ apps/realtime/dist/
 
 # Production
 build/
+# …but never an app route or folder named build (e.g. POST …/skill-jobs/[id]/build).
+!apps/web/src/**/build/
 dist/
 
 # Environment variables — never commit secrets

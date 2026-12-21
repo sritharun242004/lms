@@ -54,7 +54,7 @@ describe("polling", () => {
     expect(nextPollDelay(3000)).toBe(4500);
     expect(nextPollDelay(12_000)).toBe(15_000);
     expect(nextPollDelay(15_000)).toBe(15_000);
-    expect(POLL_CAP_MS).toBe(660_000);
+    expect(POLL_CAP_MS).toBe(19 * 60_000);
   });
 
   it("keys on pending files and a generating plugin only", () => {
@@ -69,7 +69,7 @@ describe("polling", () => {
       plugin: pluginView({ status: "GENERATING", displayName: "Typed name", displayNameIsDefault: false }),
       skills: [skill({ purpose: "typed purpose" })],
     });
-    const versions = [{ version: 1, name: "acme-quarterly-deck", displayName: "Acme · Quarterly deck", createdAt: "2026-11-25T11:00:00.000Z", skills: 4, assets: 1 }];
+    const versions = [{ version: 1, name: "acme-quarterly-deck", displayName: "Acme · Quarterly deck", createdAt: "2026-11-25T11:00:00.000Z", skills: 4, assets: 1, originals: 1 }];
     const fresh = job({
       description: "server",
       files: [file({ fileName: "SERVER", analysisStatus: "READY", analysis: "## Colours" }), file({ id: "f2", analysisStatus: "READY", analysis: "server copy" })],

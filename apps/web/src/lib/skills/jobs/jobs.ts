@@ -27,7 +27,7 @@ export const skillInclude = {
 
 /** Plugin version summaries read only the small JSON columns (never the skills' file contents). */
 export const pluginVersionsInclude = {
-  select: { version: true, name: true, displayName: true, createdAt: true, files: true, assets: true, agentSetup: true },
+  select: { version: true, name: true, displayName: true, createdAt: true, files: true, assets: true },
   orderBy: { version: "desc" },
   take: JOB_LIMITS.pluginVersionsKept,
 } as const satisfies Prisma.SkillJob$pluginVersionsArgs;
@@ -123,10 +123,15 @@ export type PluginViewRow = {
   pluginGenerationStartedAt: Date | null;
   pluginLatestVersion: number;
   pluginVersions: PluginVersionSummaryRow[];
+  /** The latest version's agent setup, read on its own so polls don't carry every version's. */
+  latestAgentSetup?: Prisma.JsonValue | null;
 };
 
 const jsonLength = (value: Prisma.JsonValue, keep: (entry: unknown) => boolean = () => true) => (Array.isArray(value) ? value.filter(keep).length : 0);
 const isCommand = (entry: unknown) => typeof entry === "object" && entry !== null && String((entry as { path?: unknown }).path).startsWith("commands/");
+/** Bundled originals, each once (a sub-skill's copy shares the main skill's file): what a download's files/ holds. */
+const originalCount = (value: Prisma.JsonValue) =>
+  Array.isArray(value) ? new Set(value.map((a) => (typeof a === "object" && a !== null ? String((a as { fileId?: unknown }).fileId) : ""))).size : 0;
 
 export function toPluginView(row: PluginViewRow, now = new Date()): PluginView {
   let status = row.pluginStatus as SkillItemStatus;
@@ -140,8 +145,7 @@ export function toPluginView(row: PluginViewRow, now = new Date()): PluginView {
     status,
     validationErrors,
     latestVersion: row.pluginLatestVersion,
-    // Versions are newest first: the latest one's setup is what the result screen shows.
-    agentSetup: cleanAgentSetup(row.pluginVersions[0]?.agentSetup),
+    agentSetup: cleanAgentSetup(row.latestAgentSetup ?? null),
     versions: row.pluginVersions.map((v) => ({
       version: v.version,
       name: v.name,
@@ -149,6 +153,7 @@ export function toPluginView(row: PluginViewRow, now = new Date()): PluginView {
       createdAt: v.createdAt.toISOString(),
       skills: jsonLength(v.files, isCommand),
       assets: jsonLength(v.assets),
+      originals: originalCount(v.assets),
     })),
   };
 }
@@ -164,6 +169,10 @@ export async function loadJobView(jobId: string, userId: string, now = new Date(
     },
   });
   if (!job) return null;
+  const latest =
+    job.pluginLatestVersion > 0
+      ? await prisma.skillPluginVersion.findFirst({ where: { jobId, version: job.pluginLatestVersion }, select: { agentSetup: true } })
+      : null;
   const fixed = job.questions.filter((q) => q.kind === "FIXED");
   return {
     id: job.id,
@@ -184,7 +193,7 @@ export async function loadJobView(jobId: string, userId: string, now = new Date(
     files: job.files.map((f) => toFileView(f, now)),
     company: job.company,
     sourceSessionId: job.sourceSessionId,
-    plugin: toPluginView(job, now),
+    plugin: toPluginView({ ...job, latestAgentSetup: latest?.agentSetup ?? null }, now),
     skills: mainFirst(job.skills).map((s) => toSkillView(s, now)),
   };
 }

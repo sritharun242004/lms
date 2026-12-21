@@ -138,8 +138,12 @@ export const versionDownloadUrl = (jobId: string, skillId: string, version: numb
 export const jobDownloadUrl = (jobId: string) => `${jobUrl(jobId)}/download`;
 
 const pluginUrl = (jobId: string) => `${jobUrl(jobId)}/plugin`;
-/** "Build my ChatGPT agent": plans the skills if needed and writes everything; the reply is the plugin, GENERATING (poll GET /:id). */
-export const buildAgent = (jobId: string): Promise<CallResult<PluginView>> => call<PluginView>(`${jobUrl(jobId)}/build`, send("POST"));
+/**
+ * "Build my ChatGPT agent": plans the skills if needed (always, with replan: after the brief was rewritten) and
+ * writes everything; the reply is the plugin, GENERATING (poll GET /:id).
+ */
+export const buildAgent = (jobId: string, options: { replan?: boolean } = {}): Promise<CallResult<PluginView>> =>
+  call<PluginView>(`${jobUrl(jobId)}/build`, send("POST", options.replan ? { replan: true } : undefined));
 /** Starts one plugin generation; the reply is the plugin, GENERATING (poll GET /:id). */
 export const generatePlugin = (jobId: string): Promise<CallResult<PluginView>> => call<PluginView>(`${pluginUrl(jobId)}/generate`, send("POST"));
 export const getPluginVersion = (jobId: string, version: number | "latest"): Promise<CallResult<PluginVersionDetail>> =>

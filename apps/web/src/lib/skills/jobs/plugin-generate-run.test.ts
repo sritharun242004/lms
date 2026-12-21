@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   questions: vi.fn(),
   perUse: vi.fn(),
   purge: vi.fn(),
+  setup: vi.fn(),
 }));
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
@@ -20,7 +21,7 @@ vi.mock("@/lib/db/prisma", () => ({
       fn({ skillJob: { updateMany: mocks.txJobUpdateMany }, skillPluginVersion: { create: mocks.versionCreate, deleteMany: mocks.versionDeleteMany } }),
   },
 }));
-vi.mock("@/lib/ai/claude", () => ({ generateJobSkillDraft: mocks.draft }));
+vi.mock("@/lib/ai/claude", () => ({ generateJobSkillDraft: mocks.draft, writeAgentSetup: mocks.setup }));
 vi.mock("./files", () => ({ purgeUnreferencedFiles: mocks.purge }));
 vi.mock("./jobs", async (orig) => ({ ...(await orig<typeof import("./jobs")>()), activeFiles: mocks.activeFiles, jobQuestionContext: mocks.questions, jobPerUseInputs: mocks.perUse }));
 
@@ -57,6 +58,7 @@ beforeEach(() => {
   mocks.txJobUpdateMany.mockResolvedValue({ count: 1 });
   mocks.jobUpdateMany.mockResolvedValue({ count: 1 });
   mocks.purge.mockResolvedValue(0);
+  mocks.setup.mockRejectedValue(new Error("not under test"));
 });
 
 describe("runPluginGeneration", () => {
@@ -96,6 +98,28 @@ describe("runPluginGeneration", () => {
     ]);
     expect(mocks.versionDeleteMany).toHaveBeenCalledWith({ where: { jobId: "j1", version: { lte: 2 } } });
     expect(mocks.purge).toHaveBeenCalledWith("j1");
+  });
+
+  it("writes the agent setup alongside the skills, naming only the files the download will hold", async () => {
+    const SETUP = { name: "Quarterly Deck", description: "Builds the deck.", instructions: "You build the deck.", builderBrief: "Build an agent.", starters: ["Go"] };
+    let skillsDone = 0;
+    let setupStartedEarly = false;
+    mocks.draft.mockImplementation(async (message: string) => {
+      await new Promise((r) => setTimeout(r, 5));
+      skillsDone += 1;
+      return byMessage(message);
+    });
+    mocks.setup.mockImplementation(async () => {
+      setupStartedEarly = skillsDone === 0;
+      return SETUP;
+    });
+    mocks.activeFiles.mockResolvedValue([FILE, { ...FILE, id: "f2", fileName: "Unused.pdf", assetName: "unused.pdf", kind: "PDF" }]);
+    await runPluginGeneration("j1", "u1");
+    expect(setupStartedEarly).toBe(true);
+    const message = mocks.setup.mock.calls[0][0] as string;
+    expect(message).toContain("<files>\n- Logo.png\n</files>");
+    expect(message).toContain("- quarterly-deck (main skill, runs the whole job): Does quarterly-deck.");
+    expect(mocks.versionCreate.mock.calls[0][0].data.agentSetup).toEqual(SETUP);
   });
 
   it("retries a skill once with its errors, then marks the plugin FAILED with prefixed errors and writes nothing", async () => {

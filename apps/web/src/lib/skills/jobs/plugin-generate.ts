@@ -14,6 +14,7 @@ import { buildJobGenerateMessage, buildJobRetryMessage, buildSubSkillGenerateMes
 import { buildCommands, buildPluginManifest, manifestFile, pluginVersionRecord, validatePlugin } from "./plugin";
 import { pluginSkillSections } from "./plugin-assemble";
 import { planPluginAssets } from "./plugin-assets";
+import { safeFileNames } from "./plugin-download";
 import { EmptyDescriptionError, FilesAnalysingError, JobNotFoundError, PluginGeneratingError, PluginInvalidError } from "./errors";
 import { activeFiles, jobPerUseInputs, jobQuestionContext, loadJobView, mainFirst, notGeneratingPlugin } from "./jobs";
 import { isAnalysing, isGenerating } from "./staleness";
@@ -166,6 +167,21 @@ export async function runPluginGeneration(jobId: string, userId: string): Promis
     const task = { title: job.title, company: job.company, description: job.description, outputType: job.outputType, questions: questionRows, perUse, plugin };
     const named = (s: RunSkill) => ({ name: s.name, purpose: s.purpose });
 
+    // The agent setup is written alongside the skills (from their planned purposes), so it adds no time to the
+    // claim window. It names only the originals the download's files/ folder will hold, named as it names them.
+    const bundled = new Map<string, { fileId: string; fileName: string }>();
+    for (const skill of skills) {
+      for (const f of plans.get(skill.name) ?? []) if (f.shipping === "bundled" && !bundled.has(f.id)) bundled.set(f.id, { fileId: f.id, fileName: f.fileName });
+    }
+    const setupPromise = agentSetupFor({
+      title: job.title,
+      description: job.description,
+      outputType: job.outputType,
+      perUse,
+      skills: skills.map((s) => ({ name: s.name, role: s.role, description: s.purpose })),
+      files: [...safeFileNames([...bundled.values()]).values()].map((fileName) => ({ fileName })),
+    });
+
     const outcomes = await Promise.all(
       skills.map((skill) => {
         const plan = plans.get(skill.name) ?? [];
@@ -201,14 +217,7 @@ export async function runPluginGeneration(jobId: string, userId: string): Promis
       return;
     }
 
-    const agentSetup = await agentSetupFor({
-      title: job.title,
-      description: job.description,
-      outputType: job.outputType,
-      perUse,
-      skills: written.map((w) => ({ name: w.skill.name, role: w.skill.role, description: w.description })),
-      files: files.map((f) => ({ fileName: f.fileName })),
-    });
+    const agentSetup = await setupPromise;
     const record = pluginVersionRecord(
       written.map((w) => ({ ...w.skill, description: w.description, files: w.files, assets: w.assets })),
       pluginFiles,

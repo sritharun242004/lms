@@ -45,6 +45,10 @@ export async function suggestForJob(jobId: string, userId: string, now = new Dat
  * The work behind Suggest. `forBuild` is the one-click build, which already holds the plugin's generation
  * claim: it skips the "already generating" check that would otherwise refuse it.
  */
+/**
+ * forBuild: called from the one-click build, which holds the plugin claim, has already metered the skill_split unit
+ * and has waited as long as it will for analyses (a file still analysing is planned from its name alone).
+ */
 export async function planSkills(jobId: string, userId: string, now = new Date(), options: { forBuild?: boolean } = {}): Promise<void> {
   const job = await prisma.skillJob.findFirst({
     where: { id: jobId, userId },
@@ -69,7 +73,7 @@ export async function planSkills(jobId: string, userId: string, now = new Date()
     throw new AlreadyGeneratingError();
   }
   const files = await activeFiles(jobId);
-  if (files.some((f) => isAnalysing(f.analysisStatus, f.analysisStartedAt, now))) throw new FilesAnalysingError();
+  if (!options.forBuild && files.some((f) => isAnalysing(f.analysisStatus, f.analysisStartedAt, now))) throw new FilesAnalysingError();
   const kept = job.skills.filter((s) => s.latestVersion > 0);
   const keptMain = kept.find((s) => s.role === "MAIN") ?? null;
   const keptSubs = kept.filter((s) => s.role !== "MAIN").length;
@@ -95,7 +99,7 @@ export async function planSkills(jobId: string, userId: string, now = new Date()
     })),
     built: kept.map((s) => ({ name: s.name, purpose: s.purpose, role: s.role })),
   });
-  await consumeAiUsage(userId, "skill_split", now);
+  if (!options.forBuild) await consumeAiUsage(userId, "skill_split", now);
   const raw = await suggestJobSkills(message);
 
   const { main, subs } = cleanPluginSuggestion(raw, {

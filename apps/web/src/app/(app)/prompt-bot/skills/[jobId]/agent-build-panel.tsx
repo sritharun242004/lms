@@ -169,8 +169,10 @@ function AgentResult({ job, rebuilding, onRebuild, canRebuild }: { job: JobView;
   const [downloading, setDownloading] = React.useState<"chatgpt" | "plugin" | null>(null);
   const setup = job.plugin.agentSetup;
   const version = job.plugin.latestVersion;
-  const skills = job.skills.length;
-  const files = job.files.length;
+  // Counted from the version the download holds, not the live task (which Fine-tune may have changed since).
+  const built = job.plugin.versions.find((v) => v.version === version);
+  const skills = built?.skills ?? job.skills.length;
+  const files = built?.originals ?? 0;
 
   async function download(format: "chatgpt" | "plugin") {
     setDownloading(format);

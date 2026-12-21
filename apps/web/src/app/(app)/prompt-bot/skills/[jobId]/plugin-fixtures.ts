@@ -60,8 +60,8 @@ export const jobView = (over: Partial<JobView> = {}): JobView => ({
 });
 
 const VERSIONS = [
-  { version: 2, name: "acme-quarterly-deck", displayName: "Acme · Quarterly deck", createdAt: "2026-11-25T14:02:00.000Z", skills: 4, assets: 1 },
-  { version: 1, name: "acme-quarterly-deck", displayName: "Acme · Quarterly deck", createdAt: "2026-11-25T11:30:00.000Z", skills: 4, assets: 0 },
+  { version: 2, name: "acme-quarterly-deck", displayName: "Acme · Quarterly deck", createdAt: "2026-11-25T14:02:00.000Z", skills: 4, assets: 1, originals: 1 },
+  { version: 1, name: "acme-quarterly-deck", displayName: "Acme · Quarterly deck", createdAt: "2026-11-25T11:30:00.000Z", skills: 4, assets: 0, originals: 0 },
 ];
 
 /** Every state in the plan's fixture list. */

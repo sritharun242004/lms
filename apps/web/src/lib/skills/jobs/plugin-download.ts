@@ -93,6 +93,27 @@ export function pluginZipSize(detail: PluginVersionDetail, format: DownloadForma
 
 const ALLOWED_PLUGIN_FILE = /^(\.claude-plugin\/plugin\.json|commands\/[a-z0-9]+(-[a-z0-9]+)*\.md)$/;
 
+/**
+ * A skill's files and bundled originals as [path inside the skill folder, entry], each path re-checked. Both the
+ * plugin zip and the per-skill ChatGPT zips are built from this, so their path checks can't drift apart.
+ */
+function skillFileEntries(skill: PluginVersionDetail["skills"][number], bytes: ReadonlyMap<string, Uint8Array>): [string, ZippableFile][] {
+  if (!isValidSkillName(skill.name)) throw new Error("unsafe skill name");
+  const checked = (path: string) => {
+    const check = checkSkillPath(path);
+    if (!check.ok) throw new Error("unsafe skill file path");
+    return check.path;
+  };
+  const out: [string, ZippableFile][] = skill.files.map((file) => [checked(file.path), strToU8(file.content)]);
+  for (const asset of skill.assets) {
+    const data = bytes.get(asset.fileId);
+    if (!asset.path.startsWith("assets/") || !data) throw new Error("unsafe or missing asset");
+    // Office files and images are already compressed: store them as they are.
+    out.push([checked(asset.path), [data, { level: 0 }]]);
+  }
+  return out;
+}
+
 /** Every entry path is built here from validated names and re-checked paths; nothing else reaches the archive. */
 function pluginEntries(prefix: string, detail: PluginVersionDetail, bytes: ReadonlyMap<string, Uint8Array>): Zippable {
   if (!isValidSkillName(detail.name)) throw new Error("unsafe plugin name");
@@ -109,19 +130,7 @@ function pluginEntries(prefix: string, detail: PluginVersionDetail, bytes: Reado
     add(command.path, strToU8(command.content));
   }
   for (const skill of detail.skills) {
-    if (!isValidSkillName(skill.name)) throw new Error("unsafe skill name");
-    const inSkill = (path: string) => {
-      const check = checkSkillPath(path);
-      if (!check.ok) throw new Error("unsafe skill file path");
-      return `skills/${skill.name}/${check.path}`;
-    };
-    for (const file of skill.files) add(inSkill(file.path), strToU8(file.content));
-    for (const asset of skill.assets) {
-      const data = bytes.get(asset.fileId);
-      if (!asset.path.startsWith("assets/") || !data) throw new Error("unsafe or missing asset");
-      // Office files and images are already compressed: store them as they are.
-      add(inSkill(asset.path), [data, { level: 0 }]);
-    }
+    for (const [path, value] of skillFileEntries(skill, bytes)) add(`skills/${skill.name}/${path}`, value);
   }
   return entries;
 }
@@ -162,7 +171,7 @@ export function agentSetupOf(detail: PluginVersionDetail): AgentSetup {
     outputType: null,
     perUse: [],
     skills: detail.skills.map((s) => ({ name: s.name, role: s.role, description: s.description })),
-    files: uniqueOriginals(detail).map((a) => ({ fileName: a.fileName })),
+    files: [...safeFileNames(uniqueOriginals(detail)).values()].map((fileName) => ({ fileName })),
   });
 }
 
@@ -173,8 +182,11 @@ function uniqueOriginals(detail: PluginVersionDetail) {
   return [...seen.values()];
 }
 
-/** A safe, unique entry name for an original in files/ (its own name, made safe; a clash gets a number). */
-function safeFileNames(originals: { fileId: string; fileName: string }[]): Map<string, string> {
+/**
+ * A safe, unique entry name for an original in files/ (its own name, made safe; a clash gets a number). The agent
+ * setup names files the same way, so what it tells people to upload matches the download.
+ */
+export function safeFileNames(originals: { fileId: string; fileName: string }[]): Map<string, string> {
   const used = new Set<string>();
   const out = new Map<string, string>();
   for (const o of originals) {
@@ -191,20 +203,11 @@ function safeFileNames(originals: { fileId: string; fileName: string }[]): Map<s
 
 /** One skill on its own, as ChatGPT's "Add skill → Upload" takes it: a zip with one top folder holding SKILL.md. */
 function skillZip(skill: PluginVersionDetail["skills"][number], bytes: ReadonlyMap<string, Uint8Array>, createdAt: string): Uint8Array {
-  if (!isValidSkillName(skill.name)) throw new Error("unsafe skill name");
   const entries: Zippable = {};
-  const add = (path: string, value: ZippableFile) => {
-    const check = checkSkillPath(path);
-    if (!check.ok) throw new Error("unsafe skill file path");
-    const key = `${skill.name}/${check.path}`;
+  for (const [path, value] of skillFileEntries(skill, bytes)) {
+    const key = `${skill.name}/${path}`;
     if (key in entries) throw new Error("duplicate skill file path");
     entries[key] = value;
-  };
-  for (const file of skill.files) add(file.path, strToU8(file.content));
-  for (const asset of skill.assets) {
-    const data = bytes.get(asset.fileId);
-    if (!asset.path.startsWith("assets/") || !data) throw new Error("unsafe or missing asset");
-    add(asset.path, [data, { level: 0 }]);
   }
   return zipSync(entries, { mtime: new Date(createdAt) });
 }

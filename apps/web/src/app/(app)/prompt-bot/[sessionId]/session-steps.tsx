@@ -87,8 +87,8 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
   }
 
   /** Starts the build and shows the agent step with its progress. */
-  async function startBuild(jobId: string) {
-    const started = await buildAgent(jobId);
+  async function startBuild(jobId: string, replan = false) {
+    const started = await buildAgent(jobId, { replan });
     if (!started.ok) toast.error(started.message);
     const loaded = await getJob(jobId);
     if (!loaded.ok) return void toast.error(loaded.message);
@@ -112,7 +112,7 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
     }
   }
 
-  /** The prompt changed: rewrite the brief from it and build again. */
+  /** The prompt changed: rewrite the brief from it, then plan the skills again and build. */
   async function updateAndRebuild() {
     briefEpoch.current += 1;
     setRefreshing(true);
@@ -121,7 +121,7 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
       const refreshed = await refreshSkillJobBrief(initial.id);
       if (!refreshed.ok) return void toast.error(refreshed.message);
       setChanged(false);
-      await startBuild(refreshed.data.jobId);
+      await startBuild(refreshed.data.jobId, true);
     } finally {
       setRefreshing(false);
     }
