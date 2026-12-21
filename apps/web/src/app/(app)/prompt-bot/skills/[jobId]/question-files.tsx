@@ -81,12 +81,10 @@ type ZoneProps = {
   question: TaskQuestionView | null;
   aiConfigured: boolean;
   onFileChange(file: JobFileView): void;
-  /** Shown above the button when there is no question to take the note from. */
-  note?: string;
 };
 
 /** Keyed by question: switching questions starts a fresh queue, while uploads already sent still land. */
-function UploadZone({ jobId, question, aiConfigured, onFileChange, note }: ZoneProps) {
+function UploadZone({ jobId, question, aiConfigured, onFileChange }: ZoneProps) {
   const [dragging, setDragging] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const maxBytes = React.useContext(FileLimitContext);

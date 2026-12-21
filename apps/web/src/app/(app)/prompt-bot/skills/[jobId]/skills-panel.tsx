@@ -91,7 +91,7 @@ export function SkillsPanel({ job, gaps, aiConfigured, flushSaves, queueSave, on
         <h2 id="skills-heading" className="text-lg font-semibold text-balance">
           Your plugin
         </h2>
-        <p className="max-w-md text-sm text-pretty text-muted-foreground">We'll suggest a main skill for the whole job and a few sub-skills for its parts.</p>
+        <p className="max-w-md text-sm text-pretty text-muted-foreground">We&apos;ll suggest a main skill for the whole job and a few sub-skills for its parts.</p>
         <p className="max-w-md text-xs text-pretty text-muted-foreground">Drafted from your task, files and answers — nothing is copied from public or existing skills. You can rename, add or remove skills before you generate.</p>
         {suggestButton}
         {gaps > 0 && (
