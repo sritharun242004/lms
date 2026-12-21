@@ -11,7 +11,7 @@ vi.mock("@/lib/skills/jobs/client", () => ({
 }));
 vi.mock("@/lib/skills/client", () => ({ downloadZip: mocks.downloadZip }));
 vi.mock("sonner", () => ({ toast: { error: mocks.toastError } }));
-vi.mock("./question-files", () => ({ QuestionFiles: () => createElement("div", { "data-testid": "files" }) }));
+vi.mock("./question-files", () => ({ AgentFiles: () => createElement("div", { "data-testid": "files" }) }));
 
 import { AgentBuildPanel } from "./agent-build-panel";
 import { jobView, MAIN, pluginView, SUBS } from "./plugin-fixtures";
@@ -91,5 +91,6 @@ describe("AgentBuildPanel", () => {
     mount(jobView({ plugin: pluginView({ status: "FAILED", validationErrors: ["The AI couldn't finish writing this skill. Try again."] }) }));
     expect(screen.getByRole("alert").textContent).toContain("The build didn't finish");
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Build my ChatGPT agent" })).toBeNull();
   });
 });

@@ -75,16 +75,24 @@ export function QuestionFiles({ jobId, question, files, aiConfigured, onFileChan
   );
 }
 
-type ZoneProps = { jobId: string; question: TaskQuestionView; aiConfigured: boolean; onFileChange(file: JobFileView): void };
+type ZoneProps = {
+  jobId: string;
+  /** Null: uploads not tied to any question (the agent's templates and examples). */
+  question: TaskQuestionView | null;
+  aiConfigured: boolean;
+  onFileChange(file: JobFileView): void;
+  /** Shown above the button when there is no question to take the note from. */
+  note?: string;
+};
 
 /** Keyed by question: switching questions starts a fresh queue, while uploads already sent still land. */
-function UploadZone({ jobId, question, aiConfigured, onFileChange }: ZoneProps) {
+function UploadZone({ jobId, question, aiConfigured, onFileChange, note }: ZoneProps) {
   const [dragging, setDragging] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const maxBytes = React.useContext(FileLimitContext);
-  const { rows, enqueue, dismiss, retry } = useUploadQueue({ jobId, questionId: question.id, enabled: aiConfigured, maxBytes, onFileChange });
-  const prominent = question.wantsFiles;
-  const hint = prominent && question.fileHint ? HINT_LABEL[question.fileHint] : null;
+  const { rows, enqueue, dismiss, retry } = useUploadQueue({ jobId, questionId: question?.id ?? null, enabled: aiConfigured, maxBytes, onFileChange });
+  const prominent = question ? question.wantsFiles : false;
+  const hint = prominent && question?.fileHint ? HINT_LABEL[question.fileHint] : null;
 
   return (
     <>
@@ -113,7 +121,7 @@ function UploadZone({ jobId, question, aiConfigured, onFileChange }: ZoneProps) 
                 {hint}
               </Badge>
             )}
-            <p className="text-sm text-pretty">{question.fileNote.trim() || NOTE_FALLBACK}</p>
+            <p className="text-sm text-pretty">{question?.fileNote.trim() || NOTE_FALLBACK}</p>
           </div>
         )}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -154,5 +162,31 @@ function UploadZone({ jobId, question, aiConfigured, onFileChange }: ZoneProps) 
         </div>
       )}
     </>
+  );
+}
+
+type AgentFilesProps = { jobId: string; files: JobFileView[]; aiConfigured: boolean; onFileChange(file: JobFileView): void; onFileRemoved(fileId: string): void };
+
+/**
+ * The agent's templates and examples: uploads not tied to a question, listed with the general files they
+ * become. Each is analysed before a build reads it.
+ */
+export function AgentFiles({ jobId, files, aiConfigured, onFileChange, onFileRemoved }: AgentFilesProps) {
+  const confirmRef = React.useRef<ConfirmDialogHandle>(null);
+  const askConfirm: AskConfirm = React.useCallback((options) => confirmRef.current?.open(options) ?? Promise.resolve(false), []);
+  return (
+    <div>
+      <UploadZone jobId={jobId} question={null} aiConfigured={aiConfigured} onFileChange={onFileChange} />
+      {files.length > 0 && (
+        <ul className="mt-3 flex flex-col gap-3" aria-label="Templates and examples">
+          {files.map((f) => (
+            <li key={f.id}>
+              <FileCard jobId={jobId} file={f} aiConfigured={aiConfigured} askConfirm={askConfirm} onChange={onFileChange} onRemoved={onFileRemoved} flat />
+            </li>
+          ))}
+        </ul>
+      )}
+      <ConfirmDialog ref={confirmRef} />
+    </div>
   );
 }

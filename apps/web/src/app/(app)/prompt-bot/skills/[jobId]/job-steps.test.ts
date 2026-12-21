@@ -82,14 +82,30 @@ describe("polling", () => {
     expect(merged.files[0]).toEqual({ ...local.files[0], analysisStatus: "READY", analysis: "## Colours" });
     expect(merged.files[1]).toBe(local.files[1]);
     expect(merged.skills).toBe(local.skills);
-    expect(merged.plugin).toEqual({ ...local.plugin, status: "READY", latestVersion: 1, versions });
+    expect(merged.plugin).toEqual({ ...local.plugin, status: "READY", latestVersion: 1, versions, agentSetup: null });
   });
 
   it("keeps the plugin while it is still generating, and a failure's errors when it ends", () => {
     const local = job({ plugin: pluginView({ status: "GENERATING" }) });
     expect(mergePolled(local, job({ plugin: pluginView({ status: "GENERATING" }) })).job.plugin).toBe(local.plugin);
     const failed = mergePolled(local, job({ plugin: pluginView({ status: "FAILED", validationErrors: ["deck-designer: description is too long"] }) })).job.plugin;
-    expect(failed).toEqual({ ...local.plugin, status: "FAILED", validationErrors: ["deck-designer: description is too long"] });
+    expect(failed).toEqual({ ...local.plugin, status: "FAILED", validationErrors: ["deck-designer: description is too long"], agentSetup: null });
+  });
+
+  it("brings in the skills a one-click build planned, and the finished agent setup", () => {
+    const setup = { name: "Digest", description: "d", instructions: "i", builderBrief: "b", starters: ["s"] };
+    const local = job({ skills: [], plugin: pluginView({ status: "GENERATING" }) });
+    const planned = [jobSkill({ id: "m", role: "MAIN" }), jobSkill({ id: "s1", role: "SUB", name: "a-sub" })];
+    const during = mergePolled(local, job({ skills: planned, plugin: pluginView({ status: "GENERATING" }) })).job;
+    expect(during.skills).toEqual(planned);
+    const done = mergePolled(during, job({ skills: planned, plugin: pluginView({ status: "READY", latestVersion: 1, agentSetup: setup }) })).job;
+    expect(done.plugin.agentSetup).toEqual(setup);
+    expect(done.skills).toEqual(planned);
+  });
+
+  it("leaves local skills alone when nothing is building", () => {
+    const local = job({ skills: [jobSkill({ id: "m", role: "MAIN" })] });
+    expect(mergePolled(local, job({ skills: [] })).job.skills).toBe(local.skills);
   });
 
   it("reports no analysis when a pending file failed", () => {

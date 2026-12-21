@@ -7,7 +7,7 @@ import { downloadZip } from "@/lib/skills/client";
 import { buildAgent, pluginDownloadUrl } from "@/lib/skills/jobs/client";
 import type { JobFileView, JobView, PluginView } from "@/lib/skills/jobs/types";
 import { cn } from "@/lib/utils";
-import { QuestionFiles } from "./question-files";
+import { AgentFiles } from "./question-files";
 
 type Props = {
   job: JobView;
@@ -85,10 +85,12 @@ export function AgentBuildPanel({ job, aiConfigured, canBuild, onPluginChange, o
                 </p>
               </div>
             </div>
-            <Button size="lg" onClick={() => void build()} disabled={starting || !aiConfigured || !canBuild} aria-busy={starting || undefined}>
-              {starting ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <Bot className="size-4" aria-hidden />}
-              Build my ChatGPT agent
-            </Button>
+            {plugin.status !== "FAILED" && (
+              <Button size="lg" onClick={() => void build()} disabled={starting || !aiConfigured || !canBuild} aria-busy={starting || undefined}>
+                {starting ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <Bot className="size-4" aria-hidden />}
+                Build my ChatGPT agent
+              </Button>
+            )}
           </div>
           <div className="mt-5 border-t border-border/60 pt-4">
             <h3 className="text-sm font-medium">Templates or examples (optional)</h3>
@@ -96,9 +98,8 @@ export function AgentBuildPanel({ job, aiConfigured, canBuild, onPluginChange, o
               Add files the agent should follow, such as a template, a past example or brand guidelines. They&apos;re read before the build.
             </p>
             <div className="mt-3">
-              <QuestionFiles
+              <AgentFiles
                 jobId={job.id}
-                question={null}
                 files={job.files.filter((f) => !f.questionId)}
                 aiConfigured={aiConfigured}
                 onFileChange={onFileChange}

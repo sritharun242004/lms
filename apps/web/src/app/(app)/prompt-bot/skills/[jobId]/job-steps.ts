@@ -71,9 +71,16 @@ export function mergePolled(local: JobView, fresh: JobView): { job: JobView; ana
     return { ...f, analysisStatus: next.analysisStatus, analysis: next.analysis, analysisEdited: next.analysisEdited, analysisError: next.analysisError };
   });
   const next = fresh.plugin;
-  const plugin =
-    local.plugin.status !== "GENERATING" || next.status === "GENERATING"
-      ? local.plugin
-      : { ...local.plugin, status: next.status, validationErrors: next.validationErrors, latestVersion: next.latestVersion, versions: next.versions };
-  return { job: { ...local, files, plugin }, analysed };
+  const generating = local.plugin.status === "GENERATING";
+  const finished = generating && next.status !== "GENERATING";
+  const plugin = finished
+    ? { ...local.plugin, status: next.status, validationErrors: next.validationErrors, latestVersion: next.latestVersion, versions: next.versions, agentSetup: next.agentSetup }
+    : local.plugin;
+  // A one-click build plans the skills on the server, replacing them: take that new set while it runs (so its
+  // progress moves on). The same set is left as it is, so a purpose typed during a build is never overwritten.
+  const ids = (list: JobView["skills"]) => list.map((sk) => sk.id).sort().join(",");
+  const replaced = generating && ids(fresh.skills) !== ids(local.skills);
+  const skills = replaced ? fresh.skills : local.skills;
+  const suggestedAt = replaced ? fresh.suggestedAt : local.suggestedAt;
+  return { job: { ...local, files, plugin, skills, suggestedAt }, analysed };
 }
