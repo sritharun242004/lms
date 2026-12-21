@@ -134,7 +134,7 @@ export type PluginView = {
   validationErrors: string[];
   /** 0 = never generated. */
   latestVersion: number;
-  /** The latest version's ChatGPT agent setup; null before the first build or on versions made before setups. */
+  /** The latest version's setup (instructions, name, starters, ChatGPT brief); null before the first build or on versions made before setups. */
   agentSetup: AgentSetup | null;
   /** Newest first, <= 20. */
   versions: PluginVersionSummary[];

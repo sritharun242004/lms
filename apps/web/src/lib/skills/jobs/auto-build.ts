@@ -1,5 +1,5 @@
 /**
- * The one-click build ("Build my ChatGPT agent"): from a task with a brief to a finished version, with no
+ * The one-click build ("Build my skills"): from a task with a brief to a finished version, with no
  * questions or review screens. One background run waits for any uploaded files to be analysed, plans the
  * skills when they are missing (or when asked to, after the brief was rewritten), then writes everything
  * (skills, agent setup) exactly as Generate does. It reuses Generate's claim: the plugin is GENERATING from

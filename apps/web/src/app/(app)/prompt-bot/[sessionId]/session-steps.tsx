@@ -14,7 +14,7 @@ import { Workspace } from "./workspace";
 export type SessionStep = "prompt" | "agent";
 export const SESSION_STEPS: { id: SessionStep; label: string }[] = [
   { id: "prompt", label: "Prompt" },
-  { id: "agent", label: "ChatGPT agent" },
+  { id: "agent", label: "Skills" },
 ];
 
 /** #agent opens the agent once there is one; #skill and #download (the earlier three steps) open it too. */
@@ -34,7 +34,7 @@ type Props = {
 };
 
 /**
- * One prompt, two steps on one page: the prompt, then (after "Build my ChatGPT agent") the agent built from
+ * One prompt, two steps on one page: the prompt, then (after "Build my skills") the skills built from
  * it, with its build progress, result and optional fine-tuning. Both stay mounted, so switching steps never
  * loses typing. The step lives in the URL hash.
  */
@@ -97,7 +97,7 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
     go("agent");
   }
 
-  /** "Build my ChatGPT agent": writes the agent's brief from this prompt the first time, then builds it. */
+  /** "Build my skills": writes the skills' brief from this prompt the first time, then builds it. */
   async function buildFromPrompt() {
     briefEpoch.current += 1;
     setBuilding(true);
@@ -130,7 +130,7 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
   const built = job !== null && job.plugin.latestVersion > 0;
   return (
     <div className="flex flex-col gap-5">
-      <nav aria-label="Prompt to agent">
+      <nav aria-label="Prompt to skills">
         <ol className="mx-auto grid max-w-xl grid-cols-2 gap-2">
           {SESSION_STEPS.map((s, i) => {
             const current = step === s.id;
@@ -142,7 +142,7 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
                   type="button"
                   onClick={() => go(s.id)}
                   disabled={locked}
-                  title={locked ? "Enhance your prompt, then build an agent from it" : undefined}
+                  title={locked ? "Enhance your prompt, then build skills from it" : undefined}
                   aria-current={current ? "step" : undefined}
                   className={cn(
                     "flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-55",
@@ -159,7 +159,7 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
                     {done ? <Check className="size-3" strokeWidth={3} /> : i + 1}
                   </span>
                   <span className="min-w-0 truncate">{s.label}</span>
-                  {locked && <span className="sr-only"> (enhance your prompt, then build an agent from it)</span>}
+                  {locked && <span className="sr-only"> (enhance your prompt, then build skills from it)</span>}
                 </button>
               </li>
             );
@@ -176,7 +176,7 @@ export function SessionSteps({ initial, initialJob, promptChanged = false, aiCon
       {job && changed && step === "agent" && (
         <div role="status" className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 rounded-2xl bg-warning/10 px-4 py-3 text-sm">
           <p className="min-w-0 flex-1 basis-72">
-            Your prompt has changed since this agent was built. Rebuild it from the prompt as it is now; any edits you made to its brief are replaced.
+            Your prompt has changed since these skills were built. Rebuild them from the prompt as it is now; any edits you made to their brief are replaced.
           </p>
           <Button size="sm" variant="outline" onClick={() => void updateAndRebuild()} disabled={refreshing} aria-busy={refreshing || undefined}>
             {refreshing ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />}

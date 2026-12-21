@@ -14,10 +14,10 @@ const input: AgentSetupInput = {
 };
 
 describe("agent setup", () => {
-  it("asks for a ChatGPT agent setup in direct, tool-neutral words", () => {
-    expect(AGENT_SETUP_SYSTEM).toMatch(/ChatGPT workspace agent/);
+  it("asks for a setup any tool can use, in direct words, with only the builder brief for ChatGPT", () => {
+    expect(AGENT_SETUP_SYSTEM).toMatch(/The person picks the tool/);
     expect(AGENT_SETUP_SYSTEM).toMatch(/Never use "please"/);
-    expect(AGENT_SETUP_SYSTEM).toMatch(/Never mention Claude, plugins, slash commands or file paths/);
+    expect(AGENT_SETUP_SYSTEM).toMatch(/never name a specific tool or product[\s\S]*Only builderBrief is for ChatGPT/);
     expect(AGENT_SETUP_SYSTEM).toMatch(/naming every skill in <skills> exactly/);
   });
 

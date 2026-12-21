@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db/prisma";
 import { checkSkillPath } from "../format";
 import { JOB_LIMITS } from "../limits";
 import { isValidSkillName } from "../names";
-import { renderChatGptReadme, renderPluginReadme } from "../pack-docs";
+import { renderPluginReadme, renderSkillsReadme, SKILLS_PACKAGE_FILES } from "../pack-docs";
 import { cleanAgentSetup, fallbackAgentSetup, type AgentSetup } from "./agent-setup";
 import { PackTooLargeError } from "../zip";
 import { AssetMissingError, JobNotFoundError, VersionNotFoundError } from "./errors";
@@ -77,11 +77,12 @@ export async function loadPluginVersionDetail(jobId: string, version: number | "
 const utf8Bytes = (value: string) => new TextEncoder().encode(value).length;
 const README_ALLOWANCE = 16 * 1024;
 
-export type DownloadFormat = "plugin" | "share" | "chatgpt";
+/** skills: the tool-neutral skills package ("chatgpt" is its old name, still accepted). */
+export type DownloadFormat = "plugin" | "share" | "skills" | "chatgpt";
 
 /**
  * The zip's size before any bytes load: the share zip carries the plugin twice (readable and as the upload
- * zip); the ChatGPT package carries the skills once and each original once more in files/.
+ * zip); the skills package carries the skills once and each original once more in files/.
  */
 export function pluginZipSize(detail: PluginVersionDetail, format: DownloadFormat): number {
   const text = [...detail.commands, ...detail.skills.flatMap((s) => s.files)].reduce((sum, f) => sum + utf8Bytes(f.content), 0) + 4096;
@@ -95,7 +96,7 @@ const ALLOWED_PLUGIN_FILE = /^(\.claude-plugin\/plugin\.json|commands\/[a-z0-9]+
 
 /**
  * A skill's files and bundled originals as [path inside the skill folder, entry], each path re-checked. Both the
- * plugin zip and the per-skill ChatGPT zips are built from this, so their path checks can't drift apart.
+ * plugin zip and the per-skill zips are built from this, so their path checks can't drift apart.
  */
 function skillFileEntries(skill: PluginVersionDetail["skills"][number], bytes: ReadonlyMap<string, Uint8Array>): [string, ZippableFile][] {
   if (!isValidSkillName(skill.name)) throw new Error("unsafe skill name");
@@ -201,7 +202,7 @@ export function safeFileNames(originals: { fileId: string; fileName: string }[])
   return out;
 }
 
-/** One skill on its own, as ChatGPT's "Add skill → Upload" takes it: a zip with one top folder holding SKILL.md. */
+/** One skill on its own, as ChatGPT and Claude upload a skill: a zip with one top folder holding SKILL.md. */
 function skillZip(skill: PluginVersionDetail["skills"][number], bytes: ReadonlyMap<string, Uint8Array>, createdAt: string): Uint8Array {
   const entries: Zippable = {};
   for (const [path, value] of skillFileEntries(skill, bytes)) {
@@ -213,20 +214,22 @@ function skillZip(skill: PluginVersionDetail["skills"][number], bytes: ReadonlyM
 }
 
 /**
- * The ChatGPT workspace agent package: the setup steps, the three things to copy (builder brief, instructions,
- * name/description/starters), one upload zip per skill and the person's originals for the agent's Files.
+ * The skills package, for whichever tool the person uses: one upload zip per skill, the instructions, the
+ * name/description/starters, ChatGPT's builder brief, the originals in files/, and a README with the steps
+ * for ChatGPT, Claude and other tools.
  */
-export function buildChatGptPackage(detail: PluginVersionDetail, bytes: ReadonlyMap<string, Uint8Array>): Uint8Array {
+export function buildSkillsPackage(detail: PluginVersionDetail, bytes: ReadonlyMap<string, Uint8Array>): Uint8Array {
   if (!isValidSkillName(detail.name)) throw new Error("unsafe plugin name");
   const setup = agentSetupOf(detail);
-  const root = `${detail.name}-chatgpt/`;
+  const root = `${detail.name}-skills/`;
+  const F = SKILLS_PACKAGE_FILES;
   const originals = uniqueOriginals(detail);
   const names = safeFileNames(originals);
   const entries: Zippable = {
-    [`${root}README.txt`]: strToU8(renderChatGptReadme(setup, detail.skills.map((s) => s.name), [...names.values()])),
-    [`${root}1-paste-into-agent-builder.txt`]: strToU8(`${setup.builderBrief}\n`),
-    [`${root}2-instructions.txt`]: strToU8(`${setup.instructions}\n`),
-    [`${root}3-name-description-starters.txt`]: strToU8(
+    [`${root}README.txt`]: strToU8(renderSkillsReadme(setup, detail.skills.map((s) => s.name), [...names.values()])),
+    [`${root}${F.instructions}`]: strToU8(`${setup.instructions}\n`),
+    [`${root}${F.builderBrief}`]: strToU8(`${setup.builderBrief}\n`),
+    [`${root}${F.details}`]: strToU8(
       [`Name\n${setup.name}`, `Description\n${setup.description}`, `Conversation starters\n${setup.starters.join("\n")}`].join("\n\n") + "\n",
     ),
   };
@@ -262,7 +265,7 @@ export async function downloadPluginVersion(
   if (!detail) throw new VersionNotFoundError();
   if (pluginZipSize(detail, format) > JOB_LIMITS.packZipBytes) throw new PackTooLargeError();
   const bytes = await assetBytes(jobId, detail);
-  if (format === "chatgpt") return { bytes: buildChatGptPackage(detail, bytes), filename: `${detail.name}-chatgpt-v${detail.version}.zip` };
+  if (format === "skills" || format === "chatgpt") return { bytes: buildSkillsPackage(detail, bytes), filename: `${detail.name}-skills-v${detail.version}.zip` };
   return format === "plugin"
     ? { bytes: buildPluginZip(detail, bytes), filename: `${detail.name}-v${detail.version}.zip` }
     : { bytes: buildPluginShareZip(detail, bytes), filename: `${detail.name}-v${detail.version}-share.zip` };

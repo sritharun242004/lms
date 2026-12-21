@@ -78,7 +78,7 @@ export async function startPluginGeneration(jobId: string, userId: string, now =
   return view.plugin;
 }
 
-/** The ChatGPT agent setup for this version; a failed or unusable reply falls back to a plain one, never failing the build. */
+/** The skills' setup (instructions, name, starters, ChatGPT brief) for this version; a failed or unusable reply falls back to a plain one, never failing the build. */
 async function agentSetupFor(input: AgentSetupInput): Promise<AgentSetup> {
   try {
     const setup = cleanAgentSetup(await writeAgentSetup(buildAgentSetupMessage(input)));

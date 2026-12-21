@@ -40,7 +40,7 @@ import { TaskPanel, taskShortMessageId } from "./task-panel";
  */
 export type EmbeddedJob = { onBackToPrompt(): void };
 /**
- * simple: the one-click view ("Build my ChatGPT agent" and its result) on top, with today's detailed steps
+ * simple: the one-click view ("Build my skills" and its result) on top, with today's detailed steps
  * folded into "Fine-tune (optional)".
  */
 type Props = { initial: JobView; aiConfigured: boolean; isAdmin: boolean; embedded?: EmbeddedJob; simple?: boolean };
@@ -425,7 +425,7 @@ function Workspace({ initial, aiConfigured, isAdmin, embedded, simple = false }:
       )}
       {simple && !canLeave && (
         <p id={`${shortId}-build`} className="rounded-xl bg-primary/5 px-3 py-2 text-sm text-muted-foreground">
-          Describe the task in a few sentences below (at least {JOB_LIMITS.descriptionMinChars} characters) to build your agent.
+          Describe the task in a few sentences below (at least {JOB_LIMITS.descriptionMinChars} characters) to build your skills.
         </p>
       )}
       <FineTune simple={simple} open={!canLeave}>

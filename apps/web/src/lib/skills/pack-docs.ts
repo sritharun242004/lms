@@ -105,31 +105,53 @@ export function renderPluginReadme(input: PluginReadmeInput): string {
   ].join("\n");
 }
 
+/** The skills package's file names; the README, the app's steps and the zip all use these. */
+export const SKILLS_PACKAGE_FILES = {
+  instructions: "instructions.txt",
+  builderBrief: "chatgpt-agent-builder-brief.txt",
+  details: "name-description-starters.txt",
+} as const;
+
 /**
- * The ChatGPT package's README: plain text, the setup in numbered steps. Workspace agents need ChatGPT
- * Business, Enterprise or Edu with agent building allowed by an admin (help.openai.com 20001143, Dec 2026).
+ * The skills package's README: plain text, what's inside, then short steps for ChatGPT, Claude and any other
+ * tool, so the person picks where to use the skills. ChatGPT workspace agents need Business, Enterprise or Edu
+ * with agent building allowed by an admin (help.openai.com 20001143, Dec 2026).
  */
-export function renderChatGptReadme(setup: { name: string; description: string }, skills: string[], files: string[]): string {
+export function renderSkillsReadme(setup: { name: string; description: string }, skills: string[], files: string[]): string {
+  const F = SKILLS_PACKAGE_FILES;
   const lines = [
     setup.name,
     "=".repeat(Math.min(setup.name.length, 60)),
     setup.description,
     "",
-    "Set up your ChatGPT agent",
+    "What's inside",
     "",
-    "You need ChatGPT Business, Enterprise or Edu, with agent building turned on by your workspace admin.",
+    `- skills/: one zip per skill (${skills.length}): ${skills.join(", ")}. The first is the main skill and runs the whole job.`,
+    `- ${F.instructions}: instructions for the assistant that uses these skills.`,
+    `- ${F.details}: a name, a one-line description and first messages to try.`,
+    `- ${F.builderBrief}: a brief for ChatGPT's agent builder.`,
+    ...(files.length ? [`- files/: your templates and examples (${files.length}): ${files.join(", ")}.`] : []),
     "",
+    "Use them in ChatGPT (workspace agent)",
+    "",
+    "Needs ChatGPT Business, Enterprise or Edu, with agent building turned on by your workspace admin.",
     "1. In ChatGPT, open Agents and choose Create.",
-    "2. Paste everything in 1-paste-into-agent-builder.txt into the builder chat and send it. ChatGPT drafts the agent.",
-    "3. Open the agent's settings. Replace the Instructions with 2-instructions.txt, and set the name, description",
-    "   and conversation starters from 3-name-description-starters.txt.",
-    `4. Under Skills, choose Add skill, then Upload, once for each zip in the skills folder (${skills.length}): ${skills.join(", ")}.`,
-    files.length
-      ? `5. Under Files, upload everything in the files folder (${files.length}): ${files.join(", ")}.`
-      : "5. No files to upload for this agent.",
-    "6. Try it with one of the conversation starters, then share it with your team.",
+    `2. Paste ${F.builderBrief} into the builder chat and send it.`,
+    `3. In the agent's settings, replace the Instructions with ${F.instructions}, and set the name, description and conversation starters from ${F.details}.`,
+    "4. Under Skills, choose Add skill, then Upload, once for each zip in skills/.",
+    ...(files.length ? ["5. Under Files, upload everything in files/."] : []),
     "",
-    "The skills also work as-is in other tools that read Agent Skills (a folder with SKILL.md).",
+    "Use them in Claude",
+    "",
+    "1. In Claude, open Settings, then Capabilities, and turn on Create and edit files and Skills.",
+    "2. Under Skills, choose Upload skill, once for each zip in skills/.",
+    "3. Ask for the task in your own words and attach your latest files; Claude picks the skills up on its own.",
+    "(The app also offers a Claude plugin download that installs every skill in one upload.)",
+    "",
+    "Use them in another tool",
+    "",
+    "Tools that read Agent Skills (a folder with SKILL.md) take the zips in skills/ as they are. For a tool without",
+    `skills, paste ${F.instructions} as its custom or system instructions and attach the files in files/.`,
     "",
   ];
   return lines.join("\n");

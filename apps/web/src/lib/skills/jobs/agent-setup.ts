@@ -1,6 +1,6 @@
 /**
- * The agent setup that sits next to a plugin's skills: what a person copies into ChatGPT's workspace agent
- * builder (name, description, instructions, conversation starters) or pastes into its builder chat. Written by
+ * The setup that sits next to a version's skills: what a person copies into the tool they use (an assistant's
+ * instructions, a name, description and conversation starters), plus a brief for ChatGPT's agent builder chat. Written by
  * the model after the skills, from the same task; a plain fallback is built from the task when that call fails,
  * so a build never fails on it.
  */
@@ -26,18 +26,18 @@ export type AgentSetupInput = {
   files: { fileName: string }[];
 };
 
-export const AGENT_SETUP_SYSTEM = `You write the setup for a ChatGPT workspace agent that does one recurring task, using a set of Agent Skills that were already written for it. A person will copy what you write into ChatGPT's agent builder, upload the skills and files, and start using the agent. Read <task>, <skills> and <files>, then fill these fields:
+export const AGENT_SETUP_SYSTEM = `You write the setup for an AI assistant that does one recurring task, using a set of Agent Skills that were already written for it. The person picks the tool: a ChatGPT workspace agent, Claude, or another assistant that reads skills or custom instructions. They will copy what you write into that tool, upload the skills and files, and start using it. Read <task>, <skills> and <files>, then fill these fields:
 
 - name: 2 to 5 words naming the agent after the job it does, in Title Case (for example "Weekly Feedback Digest").
-- description: one sentence saying what the agent does and for whom.
-- instructions: the agent's instructions, written to the agent in the second person ("You …"), in plain Markdown with short headings. Cover: the job and the result it hands over; when to use each skill, naming every skill in <skills> exactly and saying the main skill runs the whole job; what to collect at the start of every run (the items in <per_use>, asking only for what the request does not already give); the steps; the output format; the quality bar; what to avoid; and when to stop and ask the person before acting (anything sent, published, deleted or spent). Under 6,000 characters.
+- description: one sentence saying what the assistant does and for whom.
+- instructions: the assistant's instructions, written to it in the second person ("You …"), in plain Markdown with short headings. Cover: the job and the result it hands over; when to use each skill, naming every skill in <skills> exactly and saying the main skill runs the whole job; what to collect at the start of every run (the items in <per_use>, asking only for what the request does not already give); the steps; the output format; the quality bar; what to avoid; and when to stop and ask the person before acting (anything sent, published, deleted or spent). Under 6,000 characters.
 - builderBrief: a plain-language brief to paste into ChatGPT's agent builder chat, in the first person ("Build an agent that …"), under 1,500 characters: the job, who uses it, the result, the skills to add by name, the files to upload, and the apps it may need (only ones the task implies, such as Google Drive, Gmail or Slack).
 - starters: 3 or 4 conversation starters, each a realistic first message a user sends this agent, under 100 characters.
 
 Rules:
 - Use only facts from <task>; never invent company details, names, numbers or tools.
 - Write as direct instructions and plain statements. Never use "please" or request phrases such as "could you" or "I would like you to".
-- Never mention Claude, plugins, slash commands or file paths; refer to skills by name.`;
+- In name, description, instructions and starters, never name a specific tool or product (ChatGPT, Claude or others), plugins, slash commands or file paths; refer to skills by name. Only builderBrief is for ChatGPT.`;
 
 const attr = (s: string) => s.replace(/[<>]/g, "");
 

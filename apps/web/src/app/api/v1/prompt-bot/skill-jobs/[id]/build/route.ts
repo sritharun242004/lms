@@ -10,7 +10,7 @@ import { jobErrorResponse, unauthorized } from "@/lib/skills/jobs/http";
 type Ctx = { params: Promise<{ id: string }> };
 
 /**
- * "Build my ChatGPT agent": claims the plugin and answers 202 at once; planning and writing run in after()
+ * "Build my skills": claims the plugin and answers 202 at once; planning and writing run in after()
  * (several Opus calls, longer than a request may take). The page polls the task until it is READY or FAILED.
  */
 export async function POST(req: NextRequest, { params }: Ctx) {
